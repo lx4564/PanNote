@@ -1,0 +1,7 @@
+out/
+*.user
+*.suo
+.vs/
+*.mid
+*.midi
+*.pan
