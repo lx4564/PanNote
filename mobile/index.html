@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline';style-src 'unsafe-inline'">
+<title>PanNote · 九音手碟</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#10121d;color:#f6f6ff;font:15px/1.55 system-ui,sans-serif;max-width:1020px;padding:calc(14px + env(safe-area-inset-top)) 15px calc(30px + env(safe-area-inset-bottom))}
+header,.row,summary{display:flex;align-items:center;gap:8px}header{margin:0 3px 16px}header strong{font-size:24px;letter-spacing:-1px}header i{color:#60efd1;font-size:27px;font-style:normal}small,#info,#msg{color:#b3bad5;font-size:13px}header small,.right{margin-left:auto}
+section,details{padding:16px;background:#1b1e30;border:1px solid #282d44;border-radius:21px;margin-bottom:13px}button,input,textarea,select,.file{color:inherit;background:#2c3049;border:0;padding:11px;border-radius:12px;min-height:44px;font:inherit;min-width:0}button,.file{font-weight:600;cursor:pointer;text-align:center;touch-action:manipulation}button:active,.on{filter:brightness(1.5)}.mint{color:#10262b;background:#65e4cb}.violet{background:#7762e7}h2{font-size:21px;margin:0 0 4px;overflow-wrap:anywhere}h3{font-size:17px;margin:0}#pads{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:17px 0}#pads button{font-size:18px;background:#313552;border-bottom:3px solid #8274da}#pads button:nth-child(n+5){border-color:#5fcdbd}#pads button:first-child{border-color:#f49b86}#pads .on{background:#388978}
+#pads small{margin-left:8px;font-size:11px}input[type=range]{accent-color:#62e4cb;padding:0;flex:1}input[type=search],textarea,.full{width:100%}.grow{flex:1}.row{margin-top:10px}#clock,#end{font-variant-numeric:tabular-nums;font-size:13px;color:#65e4cb}#msg{margin:10px 0 0}#list button{text-align:left;overflow-wrap:anywhere;flex:1;background:transparent}#list .row{border-top:1px solid #33374a;margin:0;padding:4px 0}#list .current{color:#64ebcf}#list{max-height:300px;overflow:auto}summary{cursor:pointer;font-weight:bold}summary:after{content:'＋';margin-left:auto}details[open] summary:after{content:'−'}a{color:#80edda}#score{color:#64ebcf;white-space:nowrap}textarea{margin-top:10px}p{overflow-wrap:anywhere}button:disabled{opacity:.5}
+@media(min-width:720px){main{display:grid;grid-template-columns:1fr 1fr;gap:14px}}@media(max-height:510px){#pads{grid-template-columns:repeat(9,1fr)}#pads button{padding:4px}#pads small{display:none}}
+#pads{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#pads button{grid-row:2;position:relative;font-size:21px;padding:0;min-height:52px;border:0;border-radius:16px;background:#2b354f;color:#8befda}
+#pads button:first-child{grid-area:3/3;color:#ffba91}
+#pads button:nth-child(n+7){grid-row:1;color:#c2b2ff}
+#pads button:nth-child(7){grid-column:2}
+#pads button:nth-child(8){grid-column:3}
+#pads button:nth-child(9){grid-column:4}
+#pads button:nth-child(n+7):before,#pads button:first-child:after{content:'';position:absolute;top:6px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
+#pads button:first-child:after{top:auto;bottom:6px}
+#pads button.on{background:#516a8a}
+</style>
+<header><i>✾</i><strong>PanNote</strong><small>九音手碟 · 随身曲库</small></header>
+<main><div>
+<section>
+<div class=row style="margin:0"><h2 id=title class=grow></h2><b id=score></b></div>
+<div id=info></div><div id=pads></div>
+<div class=row><span id=clock></span><input id=seek aria-label="播放进度" type=range min=0 step=1 value=0><span id=end></span></div>
+<div class=row><button id=play class="violet grow">▶ 试听</button><button id=stop>停止</button><select aria-label="速度" id=speed><option>0.5</option><option>0.75</option><option selected value="1">1.0 ×</option><option>1.25</option><option>1.5</option></select></div>
+<div class=row><button id=game class="mint grow">游戏演奏</button></div>
+<div id=panelState hidden><div class=row><small id=panelLabel class=grow></small><button id=closePanel>关闭悬浮窗</button></div></div>
+<p id=msg role=status>点音区试音，拖动时间线选择起点。</p>
+</section>
+<details><summary>导出与跨端互通</summary><p>将曲谱保存到文件，在另一台设备上用 PanNote 导入。</p><div class=row><button id=pan class=grow>导出 PAN</button><button id=mid class=grow>导出 MIDI</button></div></details>
+</div><div>
+<section><h3>我的曲库</h3>
+<div class=row><label class="mint grow file">＋ 导入音乐或曲谱<input type=file id=file hidden></label><button id=paste>粘贴谱</button></div>
+<div hidden id=editor><textarea id=body rows=4 placeholder="低6 3 [46] - 高1 高2 高3"></textarea><div class=row><input id=name class=grow placeholder=曲名 maxlength=60><button id=save>保存</button></div></div>
+<div class=row><input type=search id=query placeholder="搜索曲名"><button id=find style="white-space:nowrap">在线找谱 ↗</button></div>
+<div id=list></div><button id=undo hidden>恢复上次删除</button>
+</section>
+<details><summary>使用指南与权限说明</summary>
+<p>支持 PAN、TXT、MIDI 和设备可解码的音频。音频限 20 MB、3 分钟，适合清唱与单旋律，复杂伴奏可能产生错音。曲库保存在当前设备，请定期导出备份。</p>
+<p>「在线找谱」打开洛克乐谱网站，下载 MIDI 后回到这里导入。粘贴简谱可用 低6、3、4、5、6、7、高1、高2、高3。按键谱支持首行 BPM=120，方括号为和弦，短横线为休止。</p>
+<p>仅 Android 安装包提供游戏演奏。启用 PanNote 无障碍服务后重新点击「游戏演奏」，切回横屏游戏即可显示。回到本应用不会结束悬浮窗会话。关掉悬浮窗后请重新点「游戏演奏」。点击曲名换歌，拖动进度条选位置，可暂停、继续或回到开头。为恢复悬浮窗，开启后在设备内保存队列和进度，关闭时清除。首次核对数字后保存，之后直接点演奏。确认游戏规则允许后再开始。切出游戏或锁屏立即停奏，返回时不会自动演奏。使用完可在系统设置中关闭服务。</p></details>
+</div></main>
+<script src="core.js"></script><script src="app.js"></script></html>

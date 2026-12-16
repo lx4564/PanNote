@@ -1,14 +1,31 @@
 # PanNote · 洛克王国：世界 九音手碟助手
 
-PanNote 是为《洛克王国：世界》玩家制作的非官方 Windows 开源工具。搜索社区曲谱，或从自己的音乐中提取主旋律，转换成九音手碟谱。你可以先在电脑上试听，再把整首曲子或喜欢的片段带到游戏里自动演奏。
+PanNote 是为《洛克王国：世界》玩家制作的非官方开源九音手碟助手。你可以在电脑上把音乐转成九音谱，导出 MIDI 或 PAN 文件，再传到手机上试听和演奏。
 
-**[下载 Windows 版 ZIP](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-Windows.zip)**　·　[单独下载 EXE](https://github.com/lx4564/PanNote/releases/latest/download/PanNote.exe)　·　[下载源码](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-source.zip)　·　[SHA-256 校验值](https://github.com/lx4564/PanNote/releases/latest/download/SHA256SUMS.txt)
+## 选择设备下载
 
-支持 Windows 10 / 11，需要 .NET Framework 4.8 或更高版本。音频导入依赖 Windows 媒体组件。推荐下载 ZIP，解压后双击 `PanNote.exe`。程序未做代码签名。
+| 设备 | 下载 | 使用方式 |
+| --- | --- | --- |
+| Android 8.0 及以上 | **[下载安卓 APK](https://github.com/lx4564/PanNote/releases/latest/download/PanNote.apk)** | 在手机上安装，支持游戏内悬浮窗。[安卓使用指南](https://github.com/lx4564/PanNote/tree/main/mobile#安卓手机) |
+| Windows 10 / 11 | **[下载 Windows 版 ZIP](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-Windows.zip)** · [单独下载 EXE](https://github.com/lx4564/PanNote/releases/latest/download/PanNote.exe) | 解压后运行 `PanNote.exe`，需要 .NET Framework 4.8 或更高版本。 |
+| iPhone 和手机浏览器 | [下载移动端套件](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-Mobile.zip) | 包含网页版、局域网启动脚本和安卓 APK。iPhone 可转谱、管理曲库和试听，不支持跨应用演奏。[网页使用指南](https://github.com/lx4564/PanNote/tree/main/mobile#iphone-或手机浏览器) |
+
+[移动端源码](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-Mobile-source.zip) · [移动端 SHA-256](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-Mobile-SHA256SUMS.txt) · [Windows 源码](https://github.com/lx4564/PanNote/releases/latest/download/PanNote-source.zip) · [Windows SHA-256](https://github.com/lx4564/PanNote/releases/latest/download/SHA256SUMS.txt)
+
+## 安卓手机怎么用
+
+1. **导入曲谱**　选择 MIDI、PAN、TXT 或本地音频，也可直接粘贴数字谱。点「在线找谱」会在浏览器打开社区网站，下载 MIDI 后回到应用导入。
+2. **试听和选曲**　点击数字音区试音，查看九音推荐分，调整速度或拖动进度条选起点。曲库保存在本机，跨设备传曲请用导入和导出。
+3. **校准手碟**　点击「游戏演奏」，按提示开启 PanNote 无障碍服务后回到应用，再点「游戏演奏」。切换到横屏游戏的手碟界面，核对上三、中五、下一共九个音区。拖动有偏差的标记并保存，相同布局下可复用。
+4. **悬浮窗控制**　点击曲名换歌，拖动进度条跳转，随时暂停、继续或归零。默认播放到曲终。切出游戏或锁屏会停奏，切回后手动继续。
+
+> 安卓 APK 使用本地测试签名。无障碍服务具备读取窗口和执行触摸手势的权限，仅游戏演奏需要开启，使用后可关闭。请遵守游戏规则，自动操作可能带来账号风险。
+
+## Windows 功能介绍
+
+Windows 音频导入依赖系统媒体组件。EXE 未做代码签名。
 
 ![PanNote 主界面，左侧是曲库，右侧是九音谱面、时间线和游戏演奏设置](docs/PanNote.png)
-
-## 功能介绍
 
 | 功能 | 你可以做什么 |
 | --- | --- |
@@ -22,7 +39,7 @@ PanNote 是为《洛克王国：世界》玩家制作的非官方 Windows 开源
 | 游戏内自动演奏 | 选择前台游戏窗口，校准九个音区后，可用倒计时或悬浮条开始演奏。支持前后跳转 5 秒，移动鼠标暂停，滚动滚轮或按中键停止。 |
 | 设备与自检 | 可在程序内测试触控和停奏，调整键位、速度和按住时长。程序记住参数和音区标记，下次校准时可单独微调。 |
 
-## 第一次使用
+## Windows 初次使用
 
 建议先用内置的「初见 · 九键试音」熟悉音区。请先确认游戏规则允许自动操作，离开手碟界面前务必停止演奏。
 
@@ -97,7 +114,7 @@ PanNote
 1500 U
 ```
 
-## 从源码构建
+## 构建 Windows 应用
 
 在 64 位 Windows 的 PowerShell 中进入源码根目录运行。构建使用系统 .NET Framework 的 C# 编译器，无第三方包依赖。
 

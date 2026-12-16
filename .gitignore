@@ -5,3 +5,8 @@ out/
 *.mid
 *.midi
 *.pan
+*.p12
+*.keystore
+*.jks
+*.apk
+*.idsig
