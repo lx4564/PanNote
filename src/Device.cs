@@ -83,6 +83,16 @@ namespace PanNote
         bool Mismatch(Target target) {
             return WindowAccess.Elevated(ownPid)==false && WindowAccess.Elevated(target.Pid)==true;
         }
+        DialogResult ShowCalibration(Calibration overlay) {
+            // Activating a modal form may raise its owner above the game.
+            // Keep the owner invisible until the last calibration click is handled.
+            if(remote!=null && remote.Presented)remote.Dismiss();
+            Hide();
+            try {return overlay.ShowDialog();}
+            finally {
+                if(!closing && !IsDisposed)Show();
+            }
+        }
         async void Calibrate() {
             Target target=windows.SelectedItem as Target;
             if(target==null || busy || cancel!=null) return;
@@ -99,7 +109,7 @@ namespace PanNote
                 Rectangle region=Touch.Area(target);
                 if(!SystemInformation.VirtualScreen.Contains(region)) throw new IOException("请把游戏窗口完整移到屏幕内。");
                 using(var overlay=new Calibration(region,keys,ReadPads(target,region.Size))) {
-                    if(overlay.ShowDialog(this)!=DialogResult.OK) {Report("已取消校准。");return;}
+                    if(ShowCalibration(overlay)!=DialogResult.OK) {Report("已取消校准。");return;}
                     if(overlay.ClientSize!=region.Size || Touch.Area(target)!=region) throw new IOException("游戏区域发生变化，请重新校准。");
                     pads=overlay.Result;calibratedSize=region.Size;
                 }

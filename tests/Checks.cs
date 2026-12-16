@@ -11,7 +11,45 @@ namespace PanNote
     // Compiled only into Checks.exe. The target is always a disposable window in this process.
     internal sealed partial class MainWindow
     {
+        async System.Threading.Tasks.Task TestCalibration() {
+            var original=Bounds;
+            using(var mock=new Form{StartPosition=FormStartPosition.Manual,Text="PanNote · 定位测试",
+                Bounds=new System.Drawing.Rectangle(Left+40,Top+50,680,340)}) {
+                mock.Show();mock.Activate();
+                await System.Threading.Tasks.Task.Delay(300);
+                var target=new Target{Handle=mock.Handle,Pid=ownPid};
+                if(!target.Active())throw new IOException("Calibration test requires a foreground test window");
+                var region=Touch.Area(target);
+                if(!original.IntersectsWith(region))throw new IOException("Expected overlapping windows");
+                var points=Enumerable.Range(0,9).Select(i=>new System.Drawing.Point(50+i*65,170)).ToArray();
+                foreach(bool confirm in new[]{true,false}) {
+                    mock.Activate();
+                    Exception error=null;
+                    using(var overlay=new Calibration(region,keys,confirm?null:points)) {
+                        overlay.Shown+=async (s,e)=>{
+                            try {
+                                await System.Threading.Tasks.Task.Delay(250);
+                                if(Visible || !mock.Visible || overlay.Bounds!=region)throw new IOException("Calibration obstructed");
+                                if(!confirm)return;
+                                var t=new Target{Handle=overlay.Handle,Pid=ownPid};
+                                var song=Song.Demo("pads",160,"012345678");
+                                await System.Threading.Tasks.Task.Run(()=>Touch.Play(t,region,points,song,1,80,CancellationToken.None));
+                                await System.Threading.Tasks.Task.Delay(160);
+                                if(Visible || !overlay.Result.SequenceEqual(points))throw new IOException("Missing clicks or raised owner: "+overlay.Result.Length);
+                                overlay.DialogResult=DialogResult.OK;
+                            }catch(Exception ex){error=ex;}
+                            finally{if(overlay.DialogResult==DialogResult.None)overlay.DialogResult=DialogResult.Cancel;}
+                        };
+                        var result=ShowCalibration(overlay);
+                        if(error!=null)throw error;
+                        if((result==DialogResult.OK)!=confirm || !Visible || Bounds!=original)throw new IOException("Restore after calibration failed");
+                    }
+                }
+                Console.WriteLine("PASS overlapping windows, nine calibration taps, confirm, cancel and restore");
+            }
+        }
         internal async System.Threading.Tasks.Task TestRemote() {
+            await TestCalibration();
             if(tab!=2||board.Song==null)throw new IOException("Missing demo");
             acquire.PerformClick();
             Switch(0);
