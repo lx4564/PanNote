@@ -15,7 +15,7 @@ function Wait-MediaOperation($operation, [Type]$type) {
     } catch { throw $_.Exception.GetBaseException() }
     $task.Result
 }
-$folder=(Resolve-Path -LiteralPath "$PSScriptRoot\..\out\v2.1").Path
+$folder=(Resolve-Path -LiteralPath "$PSScriptRoot\..\out\release").Path
 $file=Join-Path $folder ([guid]::NewGuid().ToString())
 $check=Join-Path $folder 'Checks.exe'
 try {

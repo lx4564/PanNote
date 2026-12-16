@@ -70,12 +70,12 @@ namespace PanNote
             SuspendLayout(); DoubleBuffered=true;
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
-            Text="PanNote 2.1   ·   九音手碟";Font=Style.Face(10);BackColor=Style.Base;ForeColor=Style.Ink;
+            Text="PanNote   ·   九音手碟";Font=Style.Face(10);BackColor=Style.Base;ForeColor=Style.Ink;
             ClientSize=new Size(1060,714);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
             StartPosition=FormStartPosition.CenterScreen;AutoScroll=true;
             Put(this,new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom},22,18,40,40);
             TextAt(this,"PanNote",72,10,132,52,20,true,Style.Ink);
-            TextAt(this,"九音手碟    /    2.1",207,19,176,38,10,true,Style.Lilac);
+            TextAt(this,"九音手碟助手",207,19,176,38,10,true,Style.Lilac);
             ActionAt(this,"回收站",386,19,114,36,Recycling,"\uE74D");
             ActionAt(this,"停奏自检",510,19,121,36,()=>{using(var d=new BrakeCheck())d.ShowDialog(this);},"\uE71A");
             ActionAt(this,"触控自检",641,19,120,36,SelfTest,"\uE9A1");
