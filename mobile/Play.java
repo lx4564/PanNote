@@ -39,6 +39,7 @@ public class Play extends AccessibilityService {
  View overlay;
  String game;
  int[] times,pads;
+ boolean tian;
  int epoch,selected;
  JSONArray queue;
  boolean ready,mini;
@@ -92,15 +93,21 @@ public class Play extends AccessibilityService {
  }
  void loadSong()throws Exception{
   JSONObject item=queue.getJSONObject(selected);
-  title=item.getString("name");
+  String type=item.optString("mode","pan");
+  if(!type.equals("tian")&&!type.equals("pan"))throw new Exception();
+  if(!type.equals(queue.getJSONObject(0).optString("mode","pan")))throw new Exception();
+  tian=type.equals("tian");
+  title=(tian?"天钿 · ":"手碟 · ")+item.getString("name");
   JSONArray a=item.getJSONArray("notes");
   if(a.length()<1||a.length()>20000)throw new Exception();
-  times=new int[a.length()];pads=new int[a.length()];
+  times=new int[a.length()];pads=new int[a.length()];int[] lengths=new int[a.length()];
   for(int i=0;i<a.length();i++){
    times[i]=a.getJSONArray(i).getInt(0);pads[i]=a.getJSONArray(i).getInt(1);
-   if(times[i]<0||times[i]>1200000||pads[i]<0||pads[i]>8||(i>0&&times[i]<times[i-1]))throw new Exception();
+   lengths[i]=tian?a.getJSONArray(i).optInt(2,0):0;
+   if(times[i]<0||times[i]>1200000||pads[i]<0||pads[i]>=(tian?15:9)||(i>0&&times[i]<times[i-1])
+      ||lengths[i]<0||lengths[i]>1200000-times[i])throw new Exception();
   }
-  clock=new Transport(times);reason="";
+  clock=new Transport(times,lengths);reason="";
  }
  boolean unlocked(){
   return getSystemService(PowerManager.class).isInteractive()&&!getSystemService(KeyguardManager.class).isKeyguardLocked();
@@ -185,7 +192,7 @@ public class Play extends AccessibilityService {
   int z=full?-1:-2;
   WindowManager.LayoutParams params=new WindowManager.LayoutParams(z,z,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-  params.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
+  params.gravity=(!full&&tian?Gravity.BOTTOM:Gravity.TOP)|Gravity.CENTER_HORIZONTAL;
   try{
    wm.addView(view,params);overlay=view;shownAt=SystemClock.uptimeMillis();retrying=false;
   }catch(RuntimeException e){
@@ -200,12 +207,13 @@ public class Play extends AccessibilityService {
   b.setPadding(dp(10),0,dp(10),0);b.setSingleLine(true);
   b.setBackgroundColor(0xf222253d);b.setOnClickListener(v->task.run());return b;
  }
- String config(){return "digits."+game+"."+width+"."+height+"."+rotation;}
+ String config(){return (tian?"tiandian15.":"digits.")+game+"."+width+"."+height+"."+rotation;}
  void restore(){
-  ready=false;xy=Layout.preset(width,height);
+  ready=false;xy=Layout.preset(width,height,tian);
   try{
    JSONArray a=new JSONArray(getSharedPreferences("pads",0).getString(config(),""));
-   int[] saved=new int[18];for(int i=0;i<18;i++)saved[i]=a.getInt(i);
+   if(a.length()!=xy.length)return;
+   int[] saved=new int[xy.length];for(int i=0;i<saved.length;i++)saved[i]=a.getInt(i);
    if(Layout.valid(saved,width,height)){xy=saved;ready=true;}
   }catch(Exception ignored){}
  }
@@ -315,17 +323,17 @@ public class Play extends AccessibilityService {
     c.drawColor(0x70101624);
     Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setTextAlign(Paint.Align.CENTER);pen.setTextSize(dp(14));
     int[] off=new int[2];getLocationOnScreen(off);
-    for(int i=0;i<9;i++){
+    for(int i=0;i<xy.length/2;i++){
      float x=xy[2*i]-off[0],y=xy[2*i+1]-off[1];
      pen.setColor(moving==i?0xffffbe80:0xdf64ebcf);c.drawCircle(x,y,dp(17),pen);
-     pen.setColor(Color.BLACK);c.drawText(Layout.names[i],x,y+dp(5),pen);
+     pen.setColor(Color.BLACK);c.drawText((tian?Layout.tianNames:Layout.names)[i],x,y+dp(5),pen);
     }
    }
    public boolean onTouchEvent(MotionEvent e){
     int x=(int)e.getRawX(),y=(int)e.getRawY();
     if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
      double best=dp(32);moving=-1;before=xy.clone();
-     for(int j=0;j<9;j++){
+     for(int j=0;j<xy.length/2;j++){
       double dist=Math.hypot(xy[2*j]-x,xy[2*j+1]-y);
       if(dist<best){moving=j;best=dist;}
      }
@@ -333,7 +341,7 @@ public class Play extends AccessibilityService {
     if(moving>=0){
      if(e.getActionMasked()==MotionEvent.ACTION_MOVE){xy[moving*2]=x;xy[moving*2+1]=y;}
      if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){
-      if(!Layout.valid(xy,width,height)||e.getActionMasked()==MotionEvent.ACTION_CANCEL||xy[moving*2+1]<dp(52))xy=before;
+      if(!Layout.valid(xy,width,height)||e.getActionMasked()==MotionEvent.ACTION_CANCEL||(tian?xy[moving*2+1]>height-dp(52):xy[moving*2+1]<dp(52)))xy=before;
       moving=-1;
      }
      invalidate();
@@ -343,7 +351,7 @@ public class Play extends AccessibilityService {
   };
   layout.addView(layer);LinearLayout bar=new LinearLayout(this);
   bar.addView(button("拖动数字对准音区",()->{}));
-  bar.addView(button("恢复预设",()->{xy=Layout.preset(width,height);layer.invalidate();}));
+  bar.addView(button("恢复预设",()->{xy=Layout.preset(width,height,tian);layer.invalidate();}));
   Button save=button("保存",()->{
    if(!Layout.valid(xy,width,height)||!valid())return;
    JSONArray a=new JSONArray();for(int n:xy)a.put(n);
@@ -352,7 +360,7 @@ public class Play extends AccessibilityService {
   });
   save.setBackgroundColor(0xff207b73);bar.addView(save);
   bar.addView(button("取消",()->{restore();menu();}));
-  layout.addView(bar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));show(layout,true);
+  layout.addView(bar,new FrameLayout.LayoutParams(-2,-2,(tian?Gravity.BOTTOM:Gravity.TOP)|Gravity.CENTER_HORIZONTAL));show(layout,true);
  }
  void begin(){
   if(running||dragging)return;
@@ -373,7 +381,7 @@ public class Play extends AccessibilityService {
  }
  void next(){
   if(!running||dragging)return;
-  if(clock.index>=times.length){
+  if(clock.done()){
    pause("");clock.seek(0);savePosition();refresh();return;
   }
   if(!unlocked()||game==null||rotation!=wm.getDefaultDisplay().getRotation()||
@@ -391,19 +399,25 @@ public class Play extends AccessibilityService {
   clock.confirmed(now);
   long delay=clock.waitMs(now);
   if(delay>0){player.postDelayed(this::next,Math.min(250,delay));return;}
-  int key=pads[clock.index];Point p=new Point(xy[key*2],xy[key*2+1]);
+  final Transport.Frame frame=clock.frame(tian?Math.min(10,GestureDescription.getMaxStrokeCount()):1);
   int[] origin=new int[2];overlay.getLocationOnScreen(origin);
   Rect bounds=new Rect(origin[0],origin[1],origin[0]+overlay.getWidth(),origin[1]+overlay.getHeight());
-  if(bounds.contains(p.x,p.y)){problem("音区被悬浮窗遮挡");return;}
-  Path path=new Path();path.moveTo(p.x,p.y);
-  GestureDescription g=new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,48)).build();
   int id=epoch;
   Runnable timeout=()->{if(epoch==id)problem("系统触控未返回");};
   try{
-   boolean accepted=dispatchGesture(g,new GestureResultCallback(){
+   GestureDescription.Builder builder=new GestureDescription.Builder();
+   for(int j=0;j<frame.notes.length;j++){
+    int key=pads[frame.notes[j]];
+    Point p=new Point(xy[key*2],xy[key*2+1]);
+    if(bounds.contains(p.x,p.y)){problem("音区被悬浮窗遮挡");return;}
+    Path path=new Path();path.moveTo(p.x,p.y);
+    builder.addStroke(new GestureDescription.StrokeDescription(path,0,frame.holds[j]));
+   }
+   if(!valid()){reason="窗口变化";leave();return;}
+   boolean accepted=dispatchGesture(builder.build(),new GestureResultCallback(){
     public void onCompleted(GestureDescription g){
      if(epoch!=id)return;
-     player.removeCallbacks(timeout);clock.index++;player.postDelayed(Play.this::next,24);
+     player.removeCallbacks(timeout);clock.complete(frame);player.postDelayed(Play.this::next,24);
     }
     public void onCancelled(GestureDescription g){
      if(epoch==id)problem("系统取消了触控");

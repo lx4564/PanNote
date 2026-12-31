@@ -8,6 +8,16 @@ class LayoutTest {
    int w=screen[0],h=screen[1];int[] xy=Layout.preset(w,h);
    if(!Layout.valid(xy,w,h)||xy[1]<=xy[3]||xy[3]<=xy[13]||xy[2]>=xy[10])throw new AssertionError();
    xy[0]=xy[2];xy[1]=xy[3];if(Layout.valid(xy,w,h))throw new AssertionError();
+   xy=Layout.preset(w,h,true);
+   if(xy.length!=30||!Layout.valid(xy,w,h))throw new AssertionError();
+   String keys="BNMFGHJKCVRTYUI";
+   String order="RTYUIFGHJKCVBNM";
+   for(int i=0;i<order.length();i++){
+    int n=2*keys.indexOf(order.charAt(i));
+    if(i%5>0&&xy[n]<=xy[2*keys.indexOf(order.charAt(i-1))])throw new AssertionError();
+    if(Math.abs(xy[n+1]-(.14+.19*(i/5))*h)>1)throw new AssertionError();
+   }
+   xy[28]=xy[2];xy[29]=xy[3];if(Layout.valid(xy,w,h))throw new AssertionError();
    System.out.println("PASS "+w+"x"+h);
   }
  }

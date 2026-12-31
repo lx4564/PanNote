@@ -9,8 +9,9 @@ using System.Windows.Forms;
 namespace PanNote
 {
     internal sealed partial class MainWindow {
-        readonly string[] modeNames={"虚拟键","扫描码","窗口消息","手碟触控"};
+        readonly string[] modeNames={"虚拟键","扫描码","窗口消息","乐器触控"};
         bool blocked;
+        string CalibrateHint {get{return profile.IsTian?"核对 15 个标记，位置不符可点「两点定位」，依次点上排最左和下排最右的音区中心。":"首次使用按提示点击九个音区中心。";}}
         Form Dialog(string caption,int w,int h) {
             var d=new Form{Text=caption,BackColor=Style.Base,ForeColor=Style.Ink,Font=Style.Face(10),
                 FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,
@@ -25,22 +26,25 @@ namespace PanNote
             b.Click+=(s,e)=>action();
         }
         void Settings() {
-            using(var d=Dialog("演奏参数",422,370)){
+            using(var d=Dialog(profile.Name+" · 演奏参数",422,profile.IsTian?414:370)){
                 TextAt(d,"输入方式",20,22,113,35,10,true,Style.Ink);
                 var mode=Put(d,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},140,26,249,32);
                 mode.Items.AddRange(modeNames);mode.SelectedIndex=(int)method;
-                TextAt(d,"按住时长",20,73,110,35,10,true,Style.Ink);
+                TextAt(d,profile.IsTian?"缺省时长":"按住时长",20,73,110,35,10,true,Style.Ink);
                 var hold=Put(d,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},140,78,249,32);
                 int[] choices={48,108,150,200};
                 hold.Items.AddRange(choices.Select(n=>n+" ms").ToArray());hold.SelectedIndex=Array.IndexOf(choices,holdMs);
                 TextAt(d,"音区顺序",20,127,110,35,10,true,Style.Ink);
-                var mapping=Put(d,new TextBox{Text=keys,MaxLength=9,CharacterCasing=CharacterCasing.Upper},140,132,249,30);
-                TextAt(d,"触控由 Windows 生成，可用普通鼠标校准。\n游戏建议保持「手碟触控」，更换键位后需重新校准。",20,168,384,60,9,false,Style.Slate);
+                var mapping=Put(d,new TextBox{Text=keys,MaxLength=profile.Count,CharacterCasing=CharacterCasing.Upper},140,132,249,30);
+                TextAt(d,profile.IsTian?"从低到高填 BNM FGHJK CV RTYUI。\n触控保留双音，多音分组弹奏。无时值用缺省时长。":"触控由 Windows 生成，可用普通鼠标校准。\n更换键位后需重新校准。",20,168,384,60,9,false,Style.Slate);
                 var motion=Put(d,new CheckBox{Text="移动鼠标自动暂停（滚轮和中键始终停止）",Checked=pauseOnMove,ForeColor=Style.Ink},23,232,383,42);
-                DialogButton(d,"恢复默认",23,295,135,42,()=>{mode.SelectedIndex=3;hold.SelectedIndex=1;mapping.Text=Song.DefaultKeys;motion.Checked=true;});
-                DialogButton(d,"保存",245,295,145,42,()=>{
+                var taps=Put(d,new CheckBox{Text="兼容模式 · 固定短按，触控和弦逐音轻点",Checked=shortTaps,Visible=profile.IsTian,ForeColor=Style.Ink},23,276,386,36);
+                int bottom=profile.IsTian?339:295;
+                DialogButton(d,"恢复默认",23,bottom,135,42,()=>{mode.SelectedIndex=3;hold.SelectedIndex=1;mapping.Text=profile.Keys;motion.Checked=true;taps.Checked=false;});
+                DialogButton(d,"保存",245,bottom,145,42,()=>{
                     var v=mapping.Text;
-                    if(v.Length!=9||v.Any(c=>c<'A'||c>'Z')||v.Distinct().Count()!=9){MessageBox.Show(d,"请填写 9 个不同的英文字母。");return;}
+                    if(!profile.Valid(v)){MessageBox.Show(d,"请填写 "+profile.Count+" 个不同的英文字母。");return;}
+                    shortTaps=profile.IsTian && taps.Checked;
                     if(v!=keys)pads=null;
                     keys=v;board.Mapping=v;board.Invalidate();
                     method=(KeyMode)mode.SelectedIndex;holdMs=choices[hold.SelectedIndex];pauseOnMove=motion.Checked;
@@ -60,14 +64,14 @@ namespace PanNote
             menu.Show(speedButton,0,speedButton.Height);
         }
         void SelfTest(){
-            using(var d=new TouchCheck())d.ShowDialog(this);
+            using(var d=new TouchCheck(profile))d.ShowDialog(this);
         }
         void Guide(){
             MessageBox.Show(this,"1. 在「我的曲库」按曲名或作者搜索。可拖入多首音乐、MIDI 或文本谱，自动保存 .mid。点击推荐分可查看检测依据。\n\n"+
-                "2. 在游戏打开手碟，选择游戏主窗口。点击「校准音区」，5 秒内切回游戏。屏幕变暗后用普通鼠标按顺序点 9 个音区中心，点确认。\n\n"+
-                "3. 在手碟画面用悬浮条开始，或先用倒计时演奏。滚动滚轮或按中键停止，移动鼠标自动暂停后再操作。可用「停奏自检」测试。使用触控板时也可按住 Shift 或切出游戏。\n\n"+
-                "4. 左键拖动时间线选择起点，右键设结束点，或用「片段」限制演奏时长。请遵守游戏规则，仅在手碟界面演奏。\n\n"+
-                "5. 台式机可先点「触控自检」验证系统触控。程序不需要实体触控板。","PanNote · 使用指南");
+                "2. 顶部选择乐器，再选择游戏窗口。点「校准音区」，5 秒内切回对应乐器。"+CalibrateHint+"核对后确认。\n\n"+
+                "3. 在乐器画面用悬浮条开始，或先用倒计时演奏。滚动滚轮或按中键停止，移动鼠标自动暂停后再操作。可用「停奏自检」测试。使用触控板时也可按住 Shift 或切出游戏。\n\n"+
+                "4. 左键拖动时间线选择起点，右键设结束点，或用「片段」限制演奏时长。请遵守游戏规则，仅在乐器界面演奏。\n\n"+
+                "5. 台式机可先点「触控自检」验证系统触控。程序不需要实体触控板。\n\n6. 「地图工坊」可查看当前乐器的曲谱，打开原页下载 MIDI 后拖入本程序，也可粘贴工作台键谱。","PanNote · 使用指南");
         }
         void RestartElevated() {
             if(MessageBox.Show(this,"仅当目标程序也以管理员运行时才需要同等权限。重启后个人曲库会保留，音区需要重新校准。继续吗？",
@@ -97,11 +101,11 @@ namespace PanNote
             Target target=windows.SelectedItem as Target;
             if(target==null || busy || cancel!=null) return;
             if(Mismatch(target)) {Report("目标为管理员权限，请使用相同权限再校准。",true);return;}
-            if(MessageBox.Show(this,"确认后，5 秒内切回游戏手碟画面。\n\n首次使用按提示点击九个音区中心。已有校准会显示上次标记，请检查位置再点确认。点标记可调整。\n\n校准不会开始演奏。","九音定位",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK) return;
+            if(MessageBox.Show(this,"确认后，5 秒内切回游戏的"+profile.Name+"画面。\n\n"+CalibrateHint+"已有校准会显示上次标记，请检查位置再点确认。点标记可调整。\n\n校准不会开始演奏。",profile.Name+"定位",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK) return;
             busy=true; State();
             try {
                 for(int n=5;n>0;n--) {
-                    Report(n+" 秒后显示校准层 · 请切回游戏手碟界面。");
+                    Report(n+" 秒后显示校准层 · 请切回游戏乐器界面。");
                     await Task.Delay(1000);
                     if(closing) return;
                 }

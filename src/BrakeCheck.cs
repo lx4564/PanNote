@@ -30,7 +30,7 @@ namespace PanNote
                     if(!brake.Arm(Handle))throw new InvalidOperationException("Windows 鼠标输入服务不可用。");
                     var area=Touch.Area(t);
                     var pts=new Point[9];
-                    for(int i=0;i<9;i++)pts[i]=new Point(165+(i%3)*140,165);
+                    for(int i=0;i<9;i++)pts[i]=new Point(165+(i%3)*140,165+i/3*10);
                     var seq=new Song("停奏自检","PanNote");
                     for(int i=0;i<80;i++)seq.Hits.Add(new Hit(i*100,i%3));
                     message="现在滚动一格滚轮、按中键或移动鼠标，任意一种即可。";

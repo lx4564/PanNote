@@ -10,15 +10,15 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyTitle("PanNote · 九音手碟")]
-[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyTitle("PanNote · 手碟与天钿变声器")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
 namespace PanNote
 {
     internal sealed partial class MainWindow:Form
     {
         readonly Shelf shelf;
-        readonly List<Entry> demos=Song.Demos().Select(s=>new Entry(s)).ToList();
+        List<Entry> demos=Song.Demos().Select(s=>new Entry(s)).ToList();
         List<Entry> results=new List<Entry>();
         readonly Catalog catalog=new Catalog();
         readonly Board board=new Board();
@@ -31,7 +31,11 @@ namespace PanNote
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=40};
         Label title,subtitle,stats,status,position,total,collection,empty;
         KeyButton acquire,source,play,preview,stop,save,trial,rank,find,remoteButton,speedButton,rewind,sort;
-        KeyButton[] tabs;
+        KeyButton[] tabs,instruments;
+        Instrument profile=Instrument.Pan;
+        bool shortTaps;
+        KeyButton mapPrev,mapNext,mapOpen,convert;
+        Label fileHint;
         KeyButton section;
         int tab;
         bool updating,byRating;
@@ -74,8 +78,12 @@ namespace PanNote
             ClientSize=new Size(1060,714);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
             StartPosition=FormStartPosition.CenterScreen;AutoScroll=true;
             Put(this,new PictureBox{Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom},22,18,40,40);
-            TextAt(this,"PanNote",72,10,132,52,20,true,Style.Ink);
-            TextAt(this,"九音手碟助手",207,19,176,38,10,true,Style.Lilac);
+            TextAt(this,"PanNote",72,10,124,52,18.5f,true,Style.Ink);
+            instruments=new[]{
+                ActionAt(this,"九音手碟",198,19,82,36,()=>ChangeProfile(Instrument.Pan)),
+                ActionAt(this,"天钿 15 音",284,19,94,36,()=>ChangeProfile(Instrument.Tian))};
+            tips.SetToolTip(instruments[1],"天钿变声器 · 三排十五音，支持长音与和弦");
+            tips.SetToolTip(instruments[0],"九音手碟 · 经典九键触控");
             ActionAt(this,"回收站",386,19,114,36,Recycling,"\uE74D");
             ActionAt(this,"停奏自检",510,19,121,36,()=>{using(var d=new BrakeCheck())d.ShowDialog(this);},"\uE71A");
             ActionAt(this,"触控自检",641,19,120,36,SelfTest,"\uE9A1");
@@ -87,9 +95,11 @@ namespace PanNote
             var right=Put(this,new Tile(),350,76,690,426);
             var device=Put(this,new Tile(),350,516,690,154);
             tabs=new[]{
-                ActionAt(left,"我的曲库",15,16,102,36,()=>Switch(0)),
-                ActionAt(left,"在线找谱",118,16,102,36,()=>Switch(1)),
-                ActionAt(left,"示例",221,16,77,36,()=>Switch(2))};
+                ActionAt(left,"我的曲库",10,16,82,36,()=>Switch(0)),
+                ActionAt(left,"在线找谱",93,16,78,36,()=>Switch(1)),
+                ActionAt(left,"示例",255,16,50,36,()=>Switch(2)),
+                ActionAt(left,"地图工坊",172,16,82,36,()=>Switch(3))};
+            foreach(var tabButton in tabs)tabButton.Font=Style.Face(9,true);
             var field=Put(left,new Tile{Surface=Style.Base,BackColor=Style.Card,Radius=9},16,67,211,37);
             search.MaxLength=100;search.ForeColor=Style.Ink;search.BackColor=Style.Base;search.BorderStyle=BorderStyle.None;
             Put(field,search,12,8,187,24,true);
@@ -114,20 +124,29 @@ namespace PanNote
             Put(listArea,catalog,0,0,292,305,true);
             catalog.Dock=DockStyle.Fill;
             catalog.SelectedIndexChanged+=(s,e)=>{if(!updating) SelectEntry();};
-            catalog.DoubleClick+=(s,e)=>{if(tab==1)Acquire();};
+            catalog.DoubleClick+=(s,e)=>{if(tab==1||tab==3)Acquire();};
             catalog.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Delete && tab==0)Acquire();};
             empty=TextAt(left,"",24,165,266,184,10,false,Style.Slate);
             empty.TextAlign=ContentAlignment.MiddleCenter;empty.BringToFront();
             acquire=ActionAt(left,"加入曲库",16,456,137,35,Acquire);
-            source=ActionAt(left,"文件位置",161,456,137,35,OpenSource);
+            source=ActionAt(left,"文件位置",161,456,137,35,()=>{if(tab==3)PickFile();else OpenSource();});
             ActionAt(left,"导入音乐 / 曲谱",16,508,188,40,PickFile,"\uE710",true);
             ActionAt(left,"粘贴谱",212,508,86,40,Paste);
-            TextAt(left,"支持拖入音频、MIDI、PAN 和 TXT",18,553,277,28,8.7f,false,Style.Slate);
+            fileHint=TextAt(left,"支持拖入本地文件",17,553,145,31,8.7f,false,Style.Slate);
+            convert=ActionAt(left,"转为天钿版",161,553,137,31,ConvertSelected);
+            convert.ForeColor=Style.Lilac;
+            tips.SetToolTip(convert,"从当前曲谱的已有音符转谱，另存副本。使用原始 MIDI 通常能保留更多细节。");
+            mapPrev=ActionAt(left,"上一页",16,553,74,31,()=>LoadPage(mapPage-1));
+            mapNext=ActionAt(left,"下一页",94,553,74,31,()=>LoadPage(mapPage+1));
+            mapOpen=ActionAt(left,"打开地图工坊",172,553,126,31,OpenMap);
+            mapPrev.Visible=mapNext.Visible=mapOpen.Visible=false;
             title=TextAt(right,"",19,11,387,37,16,true,Style.Ink);
             subtitle=TextAt(right,"",21,46,384,24,9,false,Style.Slate);
             rank=ActionAt(right,"",410,18,144,42,Details);
             save=ActionAt(right,"导出",562,18,108,42,Export,"\uE74E");
             Put(right,board,12,79,666,207);
+            board.PlayPad=Audition;
+            tips.SetToolTip(board,"点击音区可在本机单独试音。");
             position=TextAt(right,"00:00",21,297,59,38,9.4f,true,Style.Mint);
             total=TextAt(right,"00:00",611,297,60,38,9.4f,true,Style.Slate);
             total.TextAlign=ContentAlignment.MiddleRight;
@@ -169,7 +188,7 @@ namespace PanNote
             timer.Tick+=(s,e)=>Tick();
             FormClosing+=(s,e)=>{
                 if(cancel!=null){closing=true;e.Cancel=true;Stop();}
-                else {closing=true;brake.Dispose();Unarm();timer.Dispose();tips.Dispose();if(remote!=null)remote.Dispose();}
+                else {closing=true;brake.Dispose();Unarm();timer.Dispose();tips.Dispose();StopAudition();if(remote!=null)remote.Dispose();}
             };
             Shown+=(s,e)=>{
                 catalog.ItemHeight=listArea.ClientSize.Height/5;
@@ -179,7 +198,7 @@ namespace PanNote
                 if(Height>area.Height||Width>area.Width){
                     Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));CenterToScreen();
                 }
-                LoadPreferences();RefreshWindows(); Switch(shelf.Items.Count==0?2:0);
+                LoadInstrument();RefreshWindows(); Switch(shelf.Items.Any(x=>x.Cached.InstrumentType==profile)?0:2);
                 if(shelf.Failed>0)Report(shelf.Failed+" 份曲谱无法读取，已保留原件。",true);
                 timer.Start();
             };
@@ -206,6 +225,11 @@ namespace PanNote
             section.ForeColor=endAt>0?Style.Peach:Style.Ink;
             foreach(var c in edits)c.Enabled=idle;
             bool loaded=board.Song!=null;
+            mapPrev.Enabled=idle&&mapPage>1;mapNext.Enabled=idle&&mapPage>0&&mapHasMore;
+            convert.Enabled=idle&&loaded;convert.Text=profile.IsTian?"转为手碟版":"转为天钿版";
+            convert.Visible=fileHint.Visible=tab!=3;
+            mapPrev.Visible=mapNext.Visible=mapOpen.Visible=tab==3;
+            find.Text=tab==3&&mapPage==0?"加载":"搜索";
             var target=TargetWindow;
             bool ready=target!=null && (!IsTouch||pads!=null) && loaded && !blocked;
             stop.Enabled=cancel!=null || (!busy&&cursor>0);
@@ -213,17 +237,17 @@ namespace PanNote
             preview.Text=cancel!=null&&listening?"暂停试听":cursor>0?"继续试听":"本地试听";
             preview.Glyph=cancel!=null&&listening?"\uE769":"\uE768";
             track.Enabled=rewind.Enabled=loaded&&!busy;
-            source.Enabled=idle && Selected!=null && (Selected.Folder!=null||Library.SafeUrl(Selected.Url));
+            source.Enabled=idle && (tab==3||Selected!=null && (Selected.Folder!=null||Library.SafeUrl(Selected.Url)));
             acquire.Enabled=idle && Selected!=null;
             section.Enabled=save.Enabled=rank.Enabled=idle&&loaded;
             trial.Enabled=idle&&target!=null&&!blocked;
             play.Enabled=idle&&ready;
             trial.Text=IsTouch?(pads==null?"校准音区":"重新校准"):"三组试音";
-            deviceInfo.Text=modeNames[(int)method]+"   ·   "+holdMs+" ms   ·   "+(blocked?"权限不一致":target==null?"未连接":IsTouch&&pads==null?"待校准":"已就绪");
+            deviceInfo.Text=modeNames[(int)method]+"   ·   "+(profile.IsTian && !shortTaps?"谱面时值":holdMs+" ms")+"   ·   "+(blocked?"权限不一致":target==null?"未连接":IsTouch&&pads==null?"待校准":"已就绪");
             deviceInfo.ForeColor=blocked?Style.Peach:ready?Style.Mint:Style.Slate;
             deviceHint.Text=blocked?"游戏以管理员身份运行。请使用相同权限，可点击上方「管理员重启」。":
-                target==null?"选择游戏窗口，进入手碟界面，再用鼠标校准音区。":
-                IsTouch&&pads==null?"请先校准。确认后 5 秒内切回游戏，按提示点击 9 个音区。":
+                target==null?"选择游戏窗口，打开"+profile.Name+"，再用鼠标校准音区。":
+                IsTouch&&pads==null?"请先校准。确认后 5 秒内切回游戏，核对 "+profile.Count+" 个音区。":
                 (remoteOn?"切回游戏后开始。":"倒计时后开始。")+(pauseOnMove?"移动鼠标暂停，":"")+"滚轮或中键停止，切换窗口中断。";
             remoteButton.Text=remoteOn?"悬浮遥控  开":"悬浮遥控  关";
             remoteButton.ForeColor=remoteOn?Style.Mint:Style.Slate;

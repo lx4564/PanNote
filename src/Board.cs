@@ -74,7 +74,38 @@ namespace PanNote
         public int Now;
         public bool Running;
         public string Mapping=PanNote.Song.DefaultKeys;
-        public Board(){DoubleBuffered=true;BackColor=Style.Card;}
+        public Action<int> PlayPad;
+        public Board(){DoubleBuffered=true;BackColor=Style.Card;Cursor=Cursors.Hand;}
+        protected override void OnMouseDown(MouseEventArgs e){
+            if(e.Button!=MouseButtons.Left || PlayPad==null || Width<=0||Height<=0)return;
+            int x=(int)(e.X*666f/Width),y=(int)(e.Y*207f/Height);
+            if(Mapping.Length==15){
+                if(x<13||x>=653||y<11||y>=194||(x-13)%128>120||(y-11)%61>53)return;
+                PlayPad(Instrument.Grid[(y-11)/61*5+(x-13)/128]);
+            }else if(x>=9 && x<657 && y>=151 && y<=197)PlayPad((x-9)/72);
+        }
+        void DrawGrid(Graphics g){
+            var lit=new bool[15];
+            var next=new int[15];
+            if(Song!=null)foreach(var h in Song.Hits){
+                int delta=h.Time-Now;
+                if(delta>1800)break;
+                if(delta<=0 && Running && -delta<Math.Max(145,h.Length))lit[h.Pad]=true;
+                else if(delta>=0 && next[h.Pad]==0)next[h.Pad]=Math.Max(1,1800-delta);
+            }
+            for(int i=0;i<15;i++){
+                int k=Instrument.Grid[i];
+                float x=13+128*(i%5),y=11+61*(i/5);
+                Color tint=k>=10?Style.Lilac:k<3?Style.Peach:Style.Mint;
+                var fg=lit[k]?Style.Base:Style.Ink;
+                Style.Box(g,lit[k]?tint:Color.FromArgb(23,255,255,255),x,y,120,53,10);
+                Style.Box(g,lit[k]?Color.FromArgb(35,0,0,0):Color.FromArgb(34,tint),x+9,y+9,35,35,9);
+                Style.Caption(g,Mapping[k].ToString(),lit[k]?Style.Base:tint,18,x+26,y+26);
+                Style.Caption(g,Instrument.Tian.Degrees[k],fg,16,x+70,y+26);
+                Style.Caption(g,Instrument.Tian.Labels[k],lit[k]?Style.Base:Style.Slate,11,x+100,y+27,false);
+                if(next[k]>0)Style.Box(g,tint,x+8,y+48,Math.Max(2,104f*next[k]/1800),3,1);
+            }
+        }
         protected override void OnPaint(PaintEventArgs e) {
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             g.ScaleTransform(Width/666f,Height/207f);
@@ -82,6 +113,7 @@ namespace PanNote
             using(var brush=new LinearGradientBrush(new Rectangle(0,0,666,207),Style.Hex(0x312D59),Style.Hex(0x142739),18f)){
                 g.FillPath(brush,path);g.SetClip(path);
             }
+            if(Mapping.Length==15){DrawGrid(g);return;}
             using(var pen=new Pen(Color.FromArgb(25,191,201,255))) {
                 for(int i=1;i<9;i++) g.DrawLine(pen,9+72*i,4,9+72*i,146);
                 for(int ms=500-Now%500;ms<3000;ms+=500) g.DrawLine(pen,9,139-ms*.047f,657,139-ms*.047f);
@@ -172,7 +204,7 @@ namespace PanNote
                 Style.Box(g,c,16+j*4.8f,h/2-height/2,2.8f,height,1.4f);
             }
             if(item.Cached!=null) Style.Caption(g,item.Cached.Rating+"",Style.Rank(item.Cached.Rating),13,w-23,h/2);
-            else Style.Caption(g,"待测",Style.Slate,11,w-23,h/2,false);
+            else Style.Caption(g,item.MapForge?"原页":"待测",Style.Slate,11,w-23,h/2,false);
             g.Restore(state);
             int x=(int)(55*s);
             using(var f=Style.Face(10,true)) using(var sub=Style.Face(8.5f)) {

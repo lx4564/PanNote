@@ -10,15 +10,17 @@ namespace PanNote
 {
     internal static class Tone
     {
+        static readonly double[] Wave=Enumerable.Range(0,1024).Select(i=>Math.Sin(i*Math.PI/512)+.19*Math.Sin(i*Math.PI/256)).ToArray();
         public static MemoryStream Render(Song song,double speed,CancellationToken stop)
         {
             const int rate=16000;
             int length=(int)((song.Duration/speed+900)*16);
             var samples=new float[length];
-            var sounds=new float[9][];
-            for(int p=0;p<9;p++) {
+            var profile=song.InstrumentType;
+            var sounds=new float[profile.Count][];
+            for(int p=0;p<profile.Count;p++) {
                 var sound=sounds[p]=new float[rate];
-                double hz=440*Math.Pow(2,(Song.Pitches[p]-69)/12.0);
+                double hz=440*Math.Pow(2,(profile.Notes[p]-69)/12.0);
                 for(int j=0;j<rate;j++) {
                     double t=j/(double)rate, a=t*hz*2*Math.PI;
                     sound[j]=(float)((Math.Sin(a)+.36*Math.Sin(2.004*a)*Math.Exp(-4*t)+.17*Math.Sin(3*a)*Math.Exp(-9*t))
@@ -28,7 +30,16 @@ namespace PanNote
             foreach(Hit h in song.Hits) {
                 stop.ThrowIfCancellationRequested();
                 int off=(int)(h.Time*16/speed);
-                for(int j=0;j<rate && j+off<length;j++) samples[j+off]+=sounds[h.Pad][j];
+                if(profile.IsTian && h.Length>0){
+                    double step=2*Math.PI*440*Math.Pow(2,(profile.Notes[h.Pad]-69)/12.0)/rate;
+                    int gate=(int)(h.Length*16/speed);
+                    // Reuse a periodic wavetable for held notes. Keep the release short.
+                    for(int j=0;j<gate+1600 && j+off<length;j++){
+                        if((j&8191)==0)stop.ThrowIfCancellationRequested();
+                        double envelope=Math.Min(1,j/130.0)*Math.Min(1,(gate+1600-j)/1600.0);
+                        samples[j+off]+=(float)(envelope*Wave[(int)(j*step*1024/(2*Math.PI))&1023]*.72);
+                    }
+                }else for(int j=0;j<rate && j+off<length;j++) samples[j+off]+=sounds[h.Pad][j];
             }
             var stream=new MemoryStream(length*2+44);
             var w=new BinaryWriter(stream);
@@ -36,6 +47,7 @@ namespace PanNote
             w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate*2); w.Write((short)2); w.Write((short)16);
             w.Write(0x61746164); w.Write(length*2);
             for(int i=0;i<length;i++) {
+                if((i&32767)==0)stop.ThrowIfCancellationRequested();
                 float x=samples[i]*.42f;
                 w.Write((short)(30000*x/(1+Math.Abs(x))));
             }
@@ -115,9 +127,9 @@ namespace PanNote
     internal static class Player
     {
         public static void Trial(Target target,string keys,int hold,CancellationToken token) {
-            var sample=new Song("试音","PanNote");
+            var sample=new Song("试音","PanNote","",keys.Length==15?Instrument.Tian:Instrument.Pan);
             for(int group=0;group<3;group++)
-                for(int n=0;n<=group;n++) sample.Hits.Add(new Hit(group*2400+n*460,4));
+                for(int n=0;n<=group;n++) sample.Hits.Add(new Hit(group*2400+n*460,sample.InstrumentType.Keys.IndexOf('J')));
             int count=0;
             var watch=Stopwatch.StartNew();
             Run(sample,keys,1,()=>target.Active()&&!Native.Abort(),(key,down)=>{
@@ -125,32 +137,34 @@ namespace PanNote
                 if(!down) count++;
             },()=>watch.ElapsedMilliseconds,Thread.Sleep,token,hold);
         }
-        public static int[] Releases(Song song,double speed,int hold)
+        public static int[] Releases(Song song,double speed,int hold,bool fixedGate=false)
         {
-            int[] next=Enumerable.Repeat(-1,9).ToArray();
+            int[] next=Enumerable.Repeat(-1,song.InstrumentType.Count).ToArray();
             int[] up=new int[song.Hits.Count];
             for(int i=up.Length-1;i>=0;i--) {
                 Hit h=song.Hits[i];
                 int down=(int)Math.Round(h.Time/speed);
                 if(next[h.Pad]>=0 && next[h.Pad]-down<18) throw new IOException("同键间隔太短，请降低速度或修改谱面。");
-                up[i]=next[h.Pad]<0 ? down+hold : Math.Min(down+hold,next[h.Pad]-Math.Min(20,(next[h.Pad]-down)/4));
+                int gate=!fixedGate && h.Length>0 ? Math.Max(24,(int)Math.Round(h.Length/speed)) : hold;
+                up[i]=next[h.Pad]<0 ? down+gate : Math.Min(down+gate,next[h.Pad]-Math.Min(20,(next[h.Pad]-down)/4));
                 next[h.Pad]=down;
             }
             return up;
         }
         // Clock and output delegates also allow deterministic tests with no global input.
         public static void Run(Song song,string keys,double speed,Func<bool> active,Action<char,bool> send,
-            Func<long> elapsed,Action<int> wait,CancellationToken stop,int hold=96)
+            Func<long> elapsed,Action<int> wait,CancellationToken stop,int hold=96,bool fixedGate=false)
         {
-            int[] up=Releases(song,speed,hold);
-            int[] held=new int[9];
+            int[] up=Releases(song,speed,hold,fixedGate);
+            if(!song.InstrumentType.Valid(keys))throw new IOException("键位数量或设置与曲谱不匹配。");
+            int[] held=new int[keys.Length];
             int index=0;
             try {
                 while(index<up.Length || held.Any(t=>t!=0)) {
                     stop.ThrowIfCancellationRequested();
                     if(!active()) throw new IOException("已停止 · 目标窗口失焦或按下了停止键、修饰键。");
                     long now=elapsed();
-                    for(int k=0;k<9;k++) if(held[k]!=0 && held[k]<=now) {
+                    for(int k=0;k<held.Length;k++) if(held[k]!=0 && held[k]<=now) {
                         send(keys[k],false); held[k]=0;
                     }
                     while(index<up.Length && Math.Round(song.Hits[index].Time/speed)<=now) {
@@ -163,7 +177,7 @@ namespace PanNote
                     wait(2);
                 }
             } finally {
-                for(int k=0;k<9;k++) if(held[k]!=0) {
+                for(int k=0;k<held.Length;k++) if(held[k]!=0) {
                     try { send(keys[k],false); } catch(IOException) { }
                 }
             }

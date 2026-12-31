@@ -49,7 +49,7 @@ namespace PanNote
         static bool initialized;
         static void Frame(Point[] points,int oldMask,int newMask,bool cancel) {
             var list=new List<Contact>();
-            for(int k=0;k<9;k++) {
+            for(int k=0;k<points.Length;k++) {
                 int bit=1<<k;
                 if(((oldMask|newMask)&bit)==0) continue;
                 var pt=points[k];
@@ -59,13 +59,13 @@ namespace PanNote
             }
             var contacts=list.ToArray();
             if(!InjectTouchInput((uint)contacts.Length,contacts))
-                throw new IOException("触控提交失败，Windows 错误 "+Marshal.GetLastWin32Error()+"。请检查窗口及权限。");
+                throw new IOException("触控提交失败，Windows 错误 "+Marshal.GetLastWin32Error()+"（触点 "+oldMask+" → "+newMask+"）。请检查窗口及权限。");
         }
 
         // Each frame includes every active finger, including unchanged notes in a chord.
         internal static void Sequence(Song song,double speed,int hold,Func<long> elapsed,Action<int> wait,
             Action<int,int,bool> submit,Func<bool> allowed,CancellationToken token,bool oneFinger=false) {
-            var until=new int[9];
+            var until=new int[song.InstrumentType.Count];
             var releases=Player.Releases(song,speed,hold);
             if(oneFinger) for(int i=0;i<releases.Length-1;i++)
                 releases[i]=Math.Min(releases[i],song.Hits[i+1].Time-12);
@@ -77,10 +77,10 @@ namespace PanNote
                     if(!allowed()) throw new IOException("触控已停止 · 窗口失焦、区域变化或按下了停止键。");
                     long now=elapsed();
                     int next=mask;
-                    for(int k=0;k<9;k++) if(until[k]<=now) next&=~(1<<k);
+                    for(int k=0;k<until.Length;k++) if(until[k]<=now) next&=~(1<<k);
                     while(index<song.Hits.Count && Math.Round(song.Hits[index].Time/speed)<=now) {
                         int pad=song.Hits[index].Pad;
-                        if((mask&(1<<pad))!=0 || (oneFinger && (mask|next)!=0)) break;
+                        if((mask&~next)!=0 || (mask&(1<<pad))!=0 || (oneFinger && (mask|next)!=0)) break;
                         if(releases[index]<=now) throw new IOException("触控调度延迟过大，请降低速度。");
                         next|=1<<pad;
                         until[pad]=releases[index++];
@@ -102,7 +102,7 @@ namespace PanNote
 
         // Keep touch gestures out of the performance. Roll simultaneous notes into short taps.
         public static Song Roll(Song song,double speed) {
-            Song output=new Song(song.Title,song.Credit,song.Url);
+            Song output=new Song(song.Title,song.Credit,song.Url,song.InstrumentType);
             int last=-100;
             for(int i=0;i<song.Hits.Count;) {
                 int j=i+1;
@@ -119,25 +119,68 @@ namespace PanNote
             }
             return output;
         }
-        public static void Play(Target target,Rectangle region,Point[] pads,Song song,double speed,int hold,CancellationToken token) {
+        // Windows may accept three or more contacts yet deliver none to the target.
+        // Limit the physical touch plan to two voices. Preserve original score and MIDI.
+        internal static Song TwoVoices(Song source,double speed,int hold,out int adjusted){
+            var result=new Song(source.Title,source.Credit,source.Url,source.InstrumentType);
+            var slots=new Hit[2];
+            var latest=new Hit[source.InstrumentType.Count];
+            var releases=Player.Releases(source,speed,hold);
+            int last=0;
+            adjusted=0;
+            for(int i=0;i<source.Hits.Count;i++) {
+                Hit h=source.Hits[i];
+                int planned=(int)Math.Round(h.Time/speed);
+                int start=Math.Max(last,planned);
+                bool changed=start!=planned;
+                Hit same=latest[h.Pad];
+                if(same!=null && same.Time+same.Length>start-5){
+                    start=Math.Max(start,same.Time+Math.Min(same.Length,42)+16);
+                    same.Length=Math.Min(same.Length,start-same.Time-16);
+                    changed=true;
+                }
+                int slot=0;
+                // Pick a free voice or shorten the note that has had most time to sound.
+                for(int j=0;j<slots.Length;j++){
+                    Hit prior=slots[j];
+                    if(prior==null || prior.Time+prior.Length<=start){slot=j;break;}
+                    if(prior.Time+Math.Min(42,prior.Length)<slots[slot].Time+Math.Min(42,slots[slot].Length))slot=j;
+                }
+                var old=slots[slot];
+                if(old!=null && old.Time+old.Length>start){
+                    start=Math.Max(start,old.Time+Math.Min(old.Length,42)+16);
+                    old.Length=Math.Min(old.Length,start-old.Time-16);
+                    changed=true;
+                }
+                if(start-planned>500)throw new IOException("这一段持续和弦过密，请降低速度或切换到较简单的谱面。");
+                var note=new Hit(start,h.Pad,Math.Max(start!=planned?42:24,releases[i]-start));
+                result.Hits.Add(note);slots[slot]=latest[h.Pad]=note;last=start;
+                if(changed)adjusted++;
+            }
+            return result;
+        }
+        public static int Play(Target target,Rectangle region,Point[] pads,Song song,double speed,int hold,CancellationToken token,bool shortTaps=false) {
             if(!initialized) {
-                if(!InitializeTouchInjection(10,1)) throw new IOException("无法启动系统触控，Windows 错误 "+Marshal.GetLastWin32Error());
+                if(!InitializeTouchInjection(16,1)) throw new IOException("无法启动系统触控，Windows 错误 "+Marshal.GetLastWin32Error());
                 initialized=true;
             }
-            if(pads==null || pads.Length!=9 || pads.Any(p=>!new Rectangle(Point.Empty,region.Size).Contains(p)))
+            if(pads==null || pads.Length!=song.InstrumentType.Count || pads.Distinct().Count()!=pads.Length || pads.Any(p=>!new Rectangle(Point.Empty,region.Size).Contains(p)))
                 throw new IOException("请重新校准音区。");
             var points=pads.Select(p=>new Point(region.X+p.X,region.Y+p.Y)).ToArray();
-            var taps=Roll(song,speed);
+            bool single=!song.InstrumentType.IsTian||shortTaps;
+            int adjusted=0;
+            var taps=single?Roll(song,speed):TwoVoices(song,speed,hold,out adjusted);
             var watch=Stopwatch.StartNew();
             Func<bool> ok=()=>target.Active()&&!Native.Abort()&&Area(target)==region;
             Sequence(taps,1,hold,()=>watch.ElapsedMilliseconds,Thread.Sleep,(before,after,cancel)=>{
                 if(!cancel) {
-                    for(int k=0;k<9;k++) if(((after&~before)&(1<<k))!=0 && !Visible(target,points[k]))
-                        throw new IOException(Song.DefaultKeys[k]+" 音区被遮挡，触控已停止。");
+                    for(int k=0;k<points.Length;k++) if(((after&~before)&(1<<k))!=0 && !Visible(target,points[k]))
+                        throw new IOException(song.InstrumentType.Keys[k]+" 音区被遮挡，触控已停止。");
                     if(!ok()) throw new IOException("窗口位置或焦点已变化，触控已停止。");
                 }
                 Frame(points,before,after,cancel);
-            },ok,token,true);
+            },ok,token,single);
+            return adjusted;
         }
     }
 }

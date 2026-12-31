@@ -59,12 +59,20 @@ public class Main extends Activity {
  }
  public class Bridge{
   @JavascriptInterface public String panelStatus(){return Play.status;}
+  @JavascriptInterface public void changeInstrument(){
+   runOnUiThread(()->{if(Play.instance!=null)Play.instance.stop();else Play.forget(Main.this);});
+  }
   @JavascriptInterface public void closePanel(){
    runOnUiThread(()->{
     if(Play.instance!=null)Play.instance.stop();
     else Play.forget(Main.this);
     tip("已关闭游戏悬浮窗");
    });
+  }
+  @JavascriptInterface public void mapForge(boolean tian){
+   String instrument=tian?"tiandian-fifteen-v1":"handpan-nine-v1";
+   Uri uri=Uri.parse("https://www.mapforge.top/scores?instrument="+instrument+"&sort=newest");
+   runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){tip("请安装浏览器");}});
   }
   @JavascriptInterface public void search(String q){
    runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://rocomusic.cn/library?q="+Uri.encode(q))));}catch(Exception e){tip("请安装浏览器");}});
@@ -76,7 +84,7 @@ public class Main extends Activity {
   @JavascriptInterface public void prepare(String text,int position){
    runOnUiThread(()->{
     if(Play.instance==null){
-     new AlertDialog.Builder(Main.this).setTitle("启用手碟演奏").setMessage("该可选功能需要无障碍服务，具备查看窗口和执行手势的权限。PanNote 只核对前台应用并在校准位置轻点，不读取文字。请确认游戏规则允许。启用后返回，再点一次游戏演奏。")
+     new AlertDialog.Builder(Main.this).setTitle("启用乐器演奏").setMessage("该可选功能需要无障碍服务，具备查看窗口和执行手势的权限。PanNote 只核对前台应用并在校准位置触控，不读取文字。请确认游戏规则允许。启用后返回，再点一次游戏演奏。")
       .setNegativeButton("取消",null).setPositiveButton("系统设置",(d,i)->startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();return;
     }
     try{

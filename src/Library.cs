@@ -12,6 +12,7 @@ namespace PanNote
         public string Title, Credit, Url;
         public Song Cached;
         public string Folder;
+        public bool MapForge {get{return MapLibrary.Valid(Url);}}
         public bool Matches(string q) {
             return (Title+" "+Credit).IndexOf(q.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
         }
@@ -24,12 +25,12 @@ namespace PanNote
     {
         const string Host="https://rocomusic.cn";
         public static bool SafeUrl(string url) {
-            return Regex.IsMatch(url,@"\Ahttps://rocomusic\.cn/scores/[0-9a-fA-F-]{36}\z");
+            return MapLibrary.Valid(url) || Regex.IsMatch(url??"",@"\Ahttps://rocomusic\.cn/scores/[0-9a-fA-F-]{36}\z");
         }
-        static byte[] Fetch(string url,bool allowStorage=false)
+        internal static byte[] Fetch(string url,bool allowStorage=false)
         {
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="PanNote/2.1 (Windows; personal score lookup)";
+            req.UserAgent="PanNote/3.0 (Windows; personal score lookup)";
             req.Timeout=15000; req.ReadWriteTimeout=10000;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             req.AllowAutoRedirect=false;
@@ -72,25 +73,25 @@ namespace PanNote
             }
             return list;
         }
-        public static Song Download(Entry e)
+        public static Song Download(Entry e,Instrument profile=null)
         {
-            if(!SafeUrl(e.Url)) throw new InvalidDataException("来源链接无效。");
+            if(e.MapForge || !SafeUrl(e.Url)) throw new InvalidDataException("来源链接无效。");
             var html=Encoding.UTF8.GetString(Fetch(e.Url)).Replace(@"\u0026","&").Replace("&amp;","&");
             var link=Regex.Match(html,"/api"+e.Url.Substring(Host.Length)+@"/file\?download=1(?:&version=[0-9a-f-]{36})?");
             if(!link.Success) throw new IOException("作品页没有公开的 MIDI 下载链接，请查看原页。");
-            return Midi.Parse(Fetch(Host+link.Value,true),e.Title,e.Credit,e.Url);
+            return Midi.Parse(Fetch(Host+link.Value,true),e.Title,e.Credit,e.Url,profile);
         }
-        public static Song Open(string path)
+        public static Song Open(string path,Instrument profile=null)
         {
             string title=Path.GetFileNameWithoutExtension(path);
             string ext=Path.GetExtension(path).ToLowerInvariant();
             if(new FileInfo(path).Length>104857600) throw new IOException("文件需小于 100 MB。");
             if(ext==".wav" || ext==".mp3" || ext==".m4a" || ext==".flac")
-                return Melody.Extract(Audio.Decode(path),title);
+                return Melody.Extract(Audio.Decode(path),title,profile);
             if(new FileInfo(path).Length>4194304) throw new IOException("谱面需小于 4 MB。");
             if(ext==".pan") return Song.Import(File.ReadAllText(path));
-            if(ext==".txt") return Song.ReadKeys(File.ReadAllText(path),title,120);
-            return Midi.Parse(File.ReadAllBytes(path),title,"本地 MIDI");
+            if(ext==".txt") return Song.ReadKeys(File.ReadAllText(path),title,120,profile);
+            return Midi.Parse(File.ReadAllBytes(path),title,"本地 MIDI","",profile);
         }
     }
 }

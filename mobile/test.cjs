@@ -1,10 +1,10 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict')
 const read=name=>fs.readFileSync(__dirname+'/'+name,'utf8')
 const dom={}
-const el=()=>({children:[],append(...c){this.children.push(...c)},value:'',textContent:''})
+const el=()=>({children:[],style:{},dataset:{},setAttribute(k,v){this[k]=v},append(...c){this.children.push(...c)},value:'',set textContent(s){this._text=s;if(!s)this.children=[]},get textContent(){return this._text||''}})
 for(let [,id] of read('index.html').matchAll(/\bid=(\w+)/g))dom[id]=el()
 const store={}
-let c=vm.createContext({console,assert,setTimeout,TextEncoder,Uint8Array,Float32Array,document:{getElementById:id=>dom[id],createElement:el,addEventListener(){}},cancelAnimationFrame(){},localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v}})
+let c=vm.createContext({console,assert,setTimeout,clearTimeout,TextEncoder,Uint8Array,Float32Array,document:{getElementById:id=>dom[id],createElement:el,addEventListener(){}},cancelAnimationFrame(){},localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v}})
 vm.runInContext(read('core.js'),c)
 vm.runInContext(read('app.js'),c)
 vm.runInContext(String.raw`
@@ -34,8 +34,52 @@ vm.runInContext(String.raw`
  const data=new Float32Array(9*4800)
  pitches.forEach((p,i)=>{for(let j=0;j<3840;j++)data[i*4800+j]=.4*Math.sin(2*Math.PI*440*2**((p-69)/12)*j/8000)})
  let melodyResult=await melody(data,8000)
- console.log(melodyResult)
+
  assert.deepEqual(melodyResult.notes.map(x=>x[1]),[0,1,2,3,4,5,6,7,8])
+ $('convert').onclick()
+ assert.equal(mode,'tian');assert.equal(songs.length,2)
+ assert.equal($('pads').children.length,15)
+ assert.deepEqual(Array.from($('pads').children,b=>b.style.gridArea),['3 / 3','3 / 4','3 / 5','2 / 1','2 / 2','2 / 3','2 / 4','2 / 5','3 / 1','3 / 2','1 / 1','1 / 2','1 / 3','1 / 4','1 / 5'])
+ assert.equal(playlist().length,2);assert.ok(playlist().every(s=>s.mode==='tian'))
+ assert.equal(numbered('低5 低6 低7 1 2 3 4 5 6 7 高1 高2 高3 高4 高5'),'B N M F G H J K C V R T Y U I')
+ assert.throws(()=>numbered('低4'))
+ assert.throws(()=>parseText('九音手碟\nB:1'))
+ assert.throws(()=>parseText('F:1@0/0'))
+ assert.throws(()=>parseText('F:/2'))
+ assert.deepEqual(parseText('FHK R - I','tian',true).notes.map(x=>x[0]),[0,0,0,500,1500])
+ assert.deepEqual(parseText('FHK').notes.map(x=>x[0]),[0,500,1000])
+ assert.throws(()=>parseText('[FHK]','tian',true))
+ assert.equal(numbered('# BPM: 90\n低5 1 2 高5'),'# BPM: 90\nB F G I')
+ assert.equal(parseText(writePan(s)).credit,s.credit)
+ const held=parseText('BPM=120\n天钿变声器\nF:0@2 I:1@1/2 -:1 B:1@1')
+ held.name='天钿长音'
+ assert.deepEqual(held.notes,[[0,3,1000],[0,14,250],[1000,0,500]])
+ assert.deepEqual(parseText(writePan(held),'pan'),held)
+ assert.deepEqual(midi(writeMidi(held.notes)).notes.slice().sort((a,b)=>a[1]-b[1]),held.notes.slice().sort((a,b)=>a[1]-b[1]))
+ assert.deepEqual(parseText('B:1@3 B:1@1').notes,[[0,0,500],[500,0,500]])
+ add(held);$('seek').value=600
+ assert.deepEqual(section(),[[0,3,200],[200,0,250]])
+ switchMode('pan')
+ assert.equal($('pads').children.length,9);assert.equal(song,s);assert.equal(playlist().length,2)
+ assert.throws(()=>parseText('B I'))
+ assert.equal(parseText(writePan(held)).mode,'tian')
+ let bridge=[],sent,startAt,scope
+ globalThis.window=globalThis
+ globalThis.Phone={
+  changeInstrument:()=>bridge.push('changed'),mapForge:t=>scope=t,
+  prepare:(text,at)=>{sent=JSON.parse(text);startAt=at}
+ }
+ $('fifteen').onclick();$('map').onclick()
+ assert.equal(bridge.length,1);assert.equal(scope,true)
+ $('seek').value=600;$('speed').value=1.5;$('game').onclick()
+ assert.equal(startAt,400)
+ assert.ok(sent.every(s=>s.mode==='tian'))
+ assert.deepEqual(sent[0].notes,[[0,3,667],[0,14,167],[667,0,333]])
+ $('nine').onclick();$('map').onclick();$('game').onclick()
+ assert.equal(bridge.length,2);assert.equal(scope,false)
+ assert.ok(sent.every(s=>s.mode==='pan'&&s.notes.every(n=>n[1]<9)))
+ console.log('PASS Android bridge, instrument switch, scoped library, tempo and seek')
+ console.log('PASS 15 pads, timed chords, rests, holds, MIDI and PAN2, seek, isolated playlists, conversion')
  console.log('PASS mobile UI logic, shelf, undo, PAN, BPM, MIDI, seek, tempo, nine tones')
 })()
 `,c)

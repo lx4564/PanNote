@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Diagnostics;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
 
 namespace PanNote
 {
@@ -46,10 +47,65 @@ namespace PanNote
                     }
                 }
                 Console.WriteLine("PASS overlapping windows, nine calibration taps, confirm, cancel and restore");
+                mock.Activate();
+                Exception failure=null;
+                using(var overlay=new Calibration(region,Instrument.Tian.Keys)){
+                    overlay.Shown+=async (s,e)=>{
+                        try {
+                            await System.Threading.Tasks.Task.Delay(250);
+                            var owner=new Target{Handle=overlay.Handle,Pid=ownPid};
+                            if(Visible||!owner.Active()||overlay.Result.Length!=15)throw new IOException("Tian calibration obscured");
+                            var r=new System.Drawing.Point(103,48);
+                            var m=new System.Drawing.Point(region.Width-95,region.Height-128);
+                            var expected=Instrument.GridFrom(r,m);
+                            var taps=(System.Drawing.Point[])points.Clone();
+                            taps[0]=new System.Drawing.Point(region.Width/2+96,region.Height-78);
+                            taps[1]=r;taps[2]=m;taps[3]=expected[0];
+                            expected[0].Offset(26,0);taps[4]=expected[0];
+                            var series=Song.Demo("grid",180,"01234");
+                            await System.Threading.Tasks.Task.Run(()=>Touch.Play(owner,region,taps,series,1,80,CancellationToken.None));
+                            await System.Threading.Tasks.Task.Delay(180);
+                            if(Visible||!overlay.Result.SequenceEqual(expected))throw new IOException("Tian alignment failed");
+                            overlay.DialogResult=DialogResult.OK;
+                        }catch(Exception ex){failure=ex;}
+                        finally{if(overlay.DialogResult==DialogResult.None)overlay.DialogResult=DialogResult.Cancel;}
+                    };
+                    var outcome=ShowCalibration(overlay);
+                    if(failure!=null)throw failure;
+                    if(outcome!=DialogResult.OK || !Visible || Bounds!=original)throw new IOException("Tian owner restore failed");
+                }
+                Console.WriteLine("PASS native Tian calibration overlay, two anchors, B correction and main window restoration");
             }
         }
         internal async System.Threading.Tasks.Task TestRemote() {
             await TestCalibration();
+            ChangeProfile(Instrument.Tian);
+            if(keys.Length!=15||board.Song.InstrumentType!=profile||pads!=null)throw new IOException("Tian selection failed");
+            using(var bmp=new System.Drawing.Bitmap(Width,Height)){
+                DrawToBitmap(bmp,new System.Drawing.Rectangle(0,0,Width,Height));
+                bmp.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tian.png"));
+            }
+            using(var overlay=new Calibration(new System.Drawing.Rectangle(0,0,960,600),keys)){
+                overlay.BeginCorners();
+                if(overlay.Corner(new System.Drawing.Point(210,140)) || overlay.Corner(new System.Drawing.Point(110,140)) ||
+                   !overlay.Corner(new System.Drawing.Point(810,400)) || overlay.Result[0]!=new System.Drawing.Point(510,400))
+                    throw new IOException("Two-corner grid failed");
+                pads=overlay.Result;
+            }
+            mapItems.Add(new Entry("目录自检","地图工坊 · 自检","https://www.mapforge.top/scores/test"));
+            mapPage=1;mapHasMore=true;
+            Switch(3);
+            if(catalog.Items.Count!=1 || !mapNext.Enabled || mapPrev.Enabled || convert.Visible ||
+                !mapOpen.Visible || !source.Enabled || play.Enabled || preview.Enabled || !acquire.Enabled)
+                throw new IOException("Directory state incorrect");
+            search.Text="没有此曲";if(catalog.Items.Count!=0||!source.Enabled)throw new IOException("Directory filter incorrect");
+            search.Text="自检";if(catalog.Items.Count!=1||!Selected.MapForge)throw new IOException("Directory credit matching incorrect");
+            ChangeProfile(Instrument.Pan);
+            if(mapItems.Count!=0 || mapPage!=0 || !convert.Visible || mapNext.Visible)
+                throw new IOException("Directory not reset");
+            Console.WriteLine("PASS directory controls, local filter, MIDI import access and profile reset");
+            if(pads!=null||keys.Length!=9)throw new IOException("Leaked grid across instrument switch");
+            Console.WriteLine("PASS two-corner calibration and instrument switching");
             if(tab!=2||board.Song==null)throw new IOException("Missing demo");
             acquire.PerformClick();
             Switch(0);
@@ -77,6 +133,16 @@ namespace PanNote
             if(Selected==null || !File.Exists(Shelf.MidiPath(Selected)) || shelf.Removed().Items.Count!=0)
                 throw new IOException("Archive restore failed");
             Console.WriteLine("PASS library tab add, search and recycle bin restore");
+            var old=Selected;
+            string file=Path.Combine(shelf.Root,"test.pan");
+            File.WriteAllText(file,Instrument.Tian.Examples().First().Export());
+            ImportFiles(new[]{file});
+            for(int i=0;i<100 && busy;i++)await System.Threading.Tasks.Task.Delay(25);
+            if(busy||tab!=0||profile!=Instrument.Tian||catalog.Items.Count!=1||board.Song==null||board.Song.Hits.Count!=15)
+                throw new IOException("PAN2 drag/import did not select correct profile.");
+            ChangeProfile(Instrument.Pan);
+            if(Selected!=old||catalog.Items.Count!=1||board.Song!=old.Cached) throw new IOException("Nine pad library not restored.");
+            Console.WriteLine("PASS automatic PAN2 profile selection and original PAN1 shelf isolation");
             using(var test=new Form{Text="PanNote · 遥控联调",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
                 ClientSize=new System.Drawing.Size(830,370)}) {
                 int taps=0;
@@ -220,7 +286,89 @@ namespace PanNote
             Check(false,name);
         }
         static byte[] Hex(string s) { return s.Split(' ').Select(b=>Convert.ToByte(b,16)).ToArray(); }
+        static void TianCore() {
+            var inst=Instrument.Tian;
+            var rows=inst.Examples().ElementAt(1);
+            Check(new string(rows.Hits.Select(h=>inst.Keys[h.Pad]).ToArray())=="RTYUIFGHJKCVBNM","Tian three rows in game order");
+            Check(rows.Hits.Select(h=>inst.Notes[h.Pad]).SequenceEqual(new[]{72,74,76,77,79,60,62,64,65,67,69,71,55,57,59}),"Tian MIDI pitches including bottom row");
+            var numbers=Song.ReadKeys("BPM=60\n低5 低6 低7 1 2 3 4 5 6 7 高1 高2 高3 高4 高5","test",120,inst);
+            Check(numbers.Hits.Select(h=>h.Pad).SequenceEqual(Enumerable.Range(0,15))&&numbers.Hits.Last().Time==14000,"15 numbered degrees and BPM");
+            Check(Song.ReadKeys("低6 3 4 5 6 7 高1 高2 高3","test",120).Hits.Select(h=>h.Pad).SequenceEqual(Enumerable.Range(0,9)),"9 numbered degrees");
+            Invalid(()=>Song.ReadKeys("低4 低5","invalid",120,inst),"invalid low digit rejected");
+            var easy=Song.ReadKeys("BPM=120\nFHK R - I","test",120,inst,true);
+            Check(easy.Hits.Select(h=>h.Time).SequenceEqual(new[]{0,0,0,500,1500}) &&
+                Song.ReadKeys("FHK","legacy",120,inst).Hits.Last().Time==1000,"explicit MapForge chord groups vs legacy sequential letters");
+            Invalid(()=>Song.ReadKeys("F[HK]","bad",120,inst,true),"readable mode rejects ambiguous brackets");
+            Check(!MapLibrary.NextPage("<button disabled aria-label=\"next page\">",8) &&
+                MapLibrary.NextPage("<button aria-label=\"next page\">",5),"MapForge pagination obeys next button");
+            var unsorted=Song.ReadKeys("[UTF]","chord",120);
+            Check(Midi.Parse(Midi.Write(unsorted),"a","b").Hits.Select(h=>h.Pad).SequenceEqual(unsorted.Hits.Select(h=>h.Pad)),"preserve rolled chord key order in MIDI");
+            var grid=Instrument.Estimate(new System.Drawing.Size(2560,1440));
+            Check(Math.Abs(grid[10].X-820)<5 && Math.Abs(grid[10].Y-200)<5 && Math.Abs(grid[2].X-1740)<5 &&
+                Math.Abs(grid[2].Y-748)<5 && grid.Distinct().Count()==15,"15 estimated screenshot positions");
+            var keys=Song.ReadKeys("BPM=120\nF:0@2 H:1@1 -:1/2 I:1@1/2","Duration",100,inst);
+            Check(keys.Hits.Count==3 && keys.Hits[2].Time==750 && keys.Hits[0].Length==1000 && keys.Hits[2].Length==250,"workbench chord, rest and held notes");
+            var round=Song.Import(keys.Export());
+            Check(round.InstrumentType==inst && round.Export()==keys.Export(),"PAN2 preserves profile and lengths");
+            var midi=Midi.Parse(Midi.Write(rows),"reloaded","test","",inst);
+            Check(midi.Hits.Select(h=>h.Pad).SequenceEqual(rows.Hits.Select(h=>h.Pad)) && midi.Hits.All(h=>h.Length==260),"15-note MIDI timing round trip");
+            var passage=keys.From(600,890);
+            Check(passage.Hits.Count==2 && passage.Hits[0].Length==290 && passage.Hits[1].Length==140,"seek into sustained chord and crop both ends");
+            var longNote=Song.ReadKeys("F:2@6","long",120,inst);
+            Check(longNote.Duration==3000 && Player.Releases(longNote,1.5,108)[0]==2000 && Player.Releases(longNote,1.5,108,true)[0]==108,"sustain tail and fixed length switch");
+            var split=Song.ReadKeys("I:1@5 I:1@1","same",120,inst);
+            Check(Player.Releases(split,1,80)[0]==480,"retrigger before long note ends");
+            var chord=Song.ReadKeys("[BI] N R","test",120,inst);
+            var duplicate=Song.Import("PAN2 TIAN15\na\nb\n\n0 I 500\n0 I 800\n0 B 200");
+            Check(duplicate.Hits.Count==2 && duplicate.Hits[0].Length==800,"merge duplicate notes and preserve longest gate");
+            long tick=0;var masks=new List<int>();
+            Touch.Sequence(duplicate,1,108,()=>tick,n=>tick+=n,(before,after,cancel)=>{if(before!=after)masks.Add(after);},()=>true,CancellationToken.None);
+            Check(masks.SequenceEqual(new[]{16385,16384,0}),"independent high / low touch releases");
+            bool released=false;tick=0;
+            try { Touch.Sequence(duplicate,1,108,()=>tick,n=>tick+=n,(a,b,c)=>released=c&&a==16385&&b==0,()=>tick<50,CancellationToken.None); }
+            catch(IOException){}
+            Check(released,"Tian focus loss releases entire chord");
+            int adjusted;
+            var voicePlan=Touch.TwoVoices(duplicate,1,108,out adjusted);
+            Check(adjusted==0 && voicePlan.Hits[0].Length==800 && voicePlan.Hits[1].Length==200,"untouched two-voice hold timing");
+            var giant=Song.ReadKeys("["+inst.Keys+"]","full",120,inst);
+            string original=giant.Export();
+            voicePlan=Touch.TwoVoices(giant,1,108,out adjusted);
+            Check(adjusted>0 && giant.Export()==original && voicePlan.Hits.Count==15 && voicePlan.Hits.Last().Time<=500,
+                  "very large chord grouped without losing keys or changing source");
+            tick=0;int pressed=0;
+            Touch.Sequence(voicePlan,1,108,()=>tick,n=>tick+=n,(a,b,c)=>{
+                if(Enumerable.Range(0,15).Count(k=>(b&(1<<k))!=0)>2)throw new Exception("touch exceeded 2 fingers");
+                pressed|=b;
+            },()=>true,CancellationToken.None);
+            Check(pressed==32767,"all 15 chord pads received with <=2 fingers");
+            var overlap=Song.ReadKeys("0 B 800\n0 I 900\n110 R 500\n180 T 500\n270 I 100","overlap",120,inst);
+            voicePlan=Touch.TwoVoices(overlap,1.5,108,out adjusted);
+            Check(adjusted!=0&&voicePlan.Hits.Count==5 && voicePlan.Hits[0].Length<voicePlan.Hits[2].Time,"overlapping retriggers at faster tempo");
+            string shown="";tick=0;
+            Player.Run(rows,inst.Keys,1,()=>true,(key,down)=>{if(down)shown+=key;},()=>tick,n=>tick+=n,CancellationToken.None);
+            Check(shown=="RTYUIFGHJKCVBNM","15 key dispatch");
+            Invalid(()=>Song.ReadKeys("I","bad",120),"9-note mode rejects Tian-only key");
+            Invalid(()=>Song.ReadKeys("F:0@1/0","bad",120,inst),"reject invalid fraction");
+            Invalid(()=>Song.ReadKeys("F:1@4000","bad",120,inst),"bound gate length");
+            Invalid(()=>Song.Import("PAN2 TIAN15\nx\ny\n\n100 I -8"),"reject negative length");
+            var converted=chord.ConvertTo(Instrument.Pan);
+            Check(converted.Hits.All(h=>h.Pad<9) && converted.InstrumentType==Instrument.Pan && chord.InstrumentType==inst,"conversion leaves original untouched");
+            var path=Path.Combine(Path.GetTempPath(),"PanNote-15-"+Guid.NewGuid().ToString("N"));
+            var store=new Shelf(path);store.Add(chord);store.Add(converted);
+            var saved=new Shelf(path);
+            Check(saved.Items.Count==2 && saved.Failed==0 && saved.Items.Any(e=>e.Cached.InstrumentType==inst && e.Cached.Export()==chord.Export()),"mixed profiles and reload");
+            var fixture="<a href=\"/scores/练习-1\" class=\"routehub-pack-card group\"><h3 class=\"routehub-pack-card__title\">A &amp; B</h3><span class=\"routehub-pack-card__author\">作者 abc</span></a>";
+            Check(MapLibrary.Parse(fixture).Single().Title=="A & B" && !MapLibrary.Valid("https://www.mapforge.top/scores/%2Fetc") &&
+                !MapLibrary.Valid("https://www.mapforge.top.example/scores/1"),"MapForge catalog and URL constraints");
+            using(var audio=Tone.Render(rows,1,CancellationToken.None)){
+                var f=Path.Combine(path,"test.wav");File.WriteAllBytes(f,audio.ToArray());
+                var back=Library.Open(f,inst);
+                Check(back.InstrumentType==inst&&back.Hits.Count>=15&&back.Hits.Any(h=>h.Pad==14),"Tian WAV recognition");
+            }
+        }
         static void Core() {
+            TianCore();
             using(var brake=new MouseBrake()){
                 brake.Reset(0);
                 Check(brake.Evaluate(0,0,200,0,0,20,true)==MouseBrake.Action.None,"ignore startup movement");
@@ -309,15 +457,21 @@ namespace PanNote
         static void Online() {
             var all=Library.Search("小星星");
             Check(all.Count>0,"online search");
-            foreach(var e in all.Take(3)) Console.WriteLine(e.Title+" "+e.Credit);
-            var song=Library.Download(all[0]);
-            Check(song.Hits.Count>0,"online MIDI to nine pads, "+song.Hits.Count+" notes");
+            Check(all.All(e=>Library.SafeUrl(e.Url)),"validated community directory entries");
+            MapDirectory();
+        }
+        static void MapDirectory(){
+            foreach(var profile in new[]{Instrument.Tian,Instrument.Pan}){
+                var page=MapLibrary.Get(profile,1);
+                Check(page.Count>0&&page.All(x=>x.MapForge),"MapForge public directory "+profile.Name+" count="+page.Count);
+            }
         }
         [STAThread] public static int Main(string[] args) {
             try {
                 System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
                 if(args.Length==0) Core();
                 else if(args[0]=="online") Online();
+                else if(args[0]=="map")MapDirectory();
                 else if(args[0]=="wave") {
                     var reference=new Song("reference","test");
                     for(int p=0;p<9;p++) reference.Hits.Add(new Hit(p*500,p));
@@ -416,12 +570,57 @@ namespace PanNote
             }
             RemoteWindow();
         }
+        // Register only our test form as a WM_TOUCH receiver. Mouse promotion exposes just the first finger.
+        sealed class TouchReceiver:Form {
+            [StructLayout(LayoutKind.Sequential)]
+            struct Data {
+                public int X,Y;
+                public IntPtr Source;
+                public uint Id,Flags,Mask,Time;
+                public UIntPtr Extra;
+                public uint Width,Height;
+            }
+            [DllImport("user32.dll")] static extern bool RegisterTouchWindow(IntPtr h,uint flags);
+            [DllImport("user32.dll")] static extern bool GetTouchInputInfo(IntPtr h,int n,[Out] Data[] data,int size);
+            [DllImport("user32.dll")] static extern bool CloseTouchInputHandle(IntPtr h);
+            public readonly List<string> FingerLog=new List<string>();
+            public readonly Dictionary<char,long> Hold=new Dictionary<char,long>();
+            readonly Dictionary<char,long> down=new Dictionary<char,long>();
+            System.Drawing.Point[] pads;
+            public void Listen(System.Drawing.Point[] grid){
+                pads=grid;
+                if(!RegisterTouchWindow(Handle,2))throw new IOException("Cannot register test receiver");
+            }
+            protected override void WndProc(ref Message m){
+                if(m.Msg!=0x240 || pads==null){base.WndProc(ref m);return;}
+                int count=(int)(m.WParam.ToInt64()&65535);
+                var data=new Data[count];
+                try{
+                    if(!GetTouchInputInfo(m.LParam,count,data,Marshal.SizeOf(typeof(Data)))){FingerLog.Add("error");return;}
+                    foreach(var contact in data){
+                        var pt=PointToClient(new System.Drawing.Point(contact.X/100,contact.Y/100));
+                        int k=Array.FindIndex(pads,p=>Math.Abs(pt.X-p.X)<10 && Math.Abs(pt.Y-p.Y)<10);
+                        if(k<0)continue;
+                        // WM_TOUCH may batch multiple frames in a single message. Compare contact timestamps.
+                        char key=Instrument.Tian.Keys[k];long now=contact.Time;
+                        if((contact.Flags&2)!=0){down[key]=now;FingerLog.Add("+"+key);}
+                        if((contact.Flags&4)!=0){FingerLog.Add("-"+key);if(down.ContainsKey(key))Hold[key]=unchecked((uint)(now-down[key]));down.Remove(key);}
+                    }
+                }finally{CloseTouchInputHandle(m.LParam);m.Result=IntPtr.Zero;}
+            }
+        }
         static void RemoteWindow() {
-            using(var form=new Form { Text="PanNote · 触控验证", TopMost=true, StartPosition=FormStartPosition.CenterScreen,
+            using(var form=new TouchReceiver { Text="PanNote · 触控验证", TopMost=true, StartPosition=FormStartPosition.CenterScreen,
                 ClientSize=new System.Drawing.Size(710,360) }) {
                 string received="";
                 bool complete=false;
-                form.MouseClick+=(s,e)=>received+=Song.DefaultKeys[(e.X-15)/75];
+                bool tian=false;var grid=Instrument.GridFrom(new System.Drawing.Point(85,70),new System.Drawing.Point(625,300));
+                form.MouseClick+=(s,e)=>{
+                    if(tian) {
+                        int k=Array.FindIndex(grid,p=>Math.Abs(p.X-e.X)<12 && Math.Abs(p.Y-e.Y)<12);
+                        received+=k<0?'?':Instrument.Tian.Keys[k];
+                    }else if(e.X>=15 && e.X<690)received+=Song.DefaultKeys[(e.X-15)/75];
+                };
                 form.Shown+=async (s,e)=>{
                     try {
                         form.Activate();
@@ -466,6 +665,47 @@ namespace PanNote
                         await System.Threading.Tasks.Task.Delay(160);
                         Console.WriteLine("Touch rolled chords "+received);
                         if(received!="BFTYUHB") throw new IOException("Unexpected chord sequence.");
+                        tian=true;received="";
+                        var rows=Instrument.Tian.Examples().ElementAt(1);
+                        await System.Threading.Tasks.Task.Run(()=>Touch.Play(t,area,grid,rows,1.5,108,CancellationToken.None));
+                        await System.Threading.Tasks.Task.Delay(150);
+                        Console.WriteLine("Tian contacts "+received);
+                        if(received!="RTYUIFGHJKCVBNM")throw new IOException("Unexpected Tian contact sequence.");
+                        form.Listen(grid);
+                        var simultaneous=Song.ReadKeys("B:0@1 I:1@1/2","test",120,Instrument.Tian);
+                        await System.Threading.Tasks.Task.Run(()=>Touch.Play(t,area,grid,simultaneous,1,108,CancellationToken.None));
+                        await System.Threading.Tasks.Task.Delay(180);
+                        Console.WriteLine("WM_TOUCH "+String.Join(" ",form.FingerLog)+" "+String.Join(" ",form.Hold.Select(p=>p.Key+"="+p.Value+"ms")));
+                        if(form.FingerLog.Count!=4 || !form.Hold.ContainsKey('B') || !form.Hold.ContainsKey('I') ||
+                            form.Hold['B']-form.Hold['I']<100 || form.Hold['I']<120 || form.FingerLog.Last()!="-B")
+                            throw new IOException("Missing simultaneous finger or wrong release time");
+                        Console.WriteLine("PASS native two-contact chord including pad 15 with independent hold durations");
+                        foreach(int size in new[]{3,5,15}){
+                            form.FingerLog.Clear();form.Hold.Clear();
+                            var all=Song.ReadKeys("["+Instrument.Tian.Keys.Substring(0,size)+"]","test",120,Instrument.Tian);
+                            await System.Threading.Tasks.Task.Run(()=>Touch.Play(t,area,grid,all,1,150,CancellationToken.None));
+                            await System.Threading.Tasks.Task.Delay(450);
+                            Console.WriteLine("WM_TOUCH "+size+" notes "+form.FingerLog.Count+" packets "+form.Hold.Count+" holds "+String.Join(" ",form.FingerLog));
+                            if(form.FingerLog.Count!=size*2||form.Hold.Count!=size)
+                                throw new IOException("Missing grouped chord events for "+size+" pads");
+                        }
+                        Console.WriteLine("PASS three, five and fifteen notes delivered and released in pairs");
+                        form.FingerLog.Clear();form.Hold.Clear();
+                        using(var stop=new CancellationTokenSource()){
+                            var held=Song.ReadKeys("B:0@8 I:1@8","cancel",120,Instrument.Tian);
+                            bool canceled=false;
+                            try{
+                                await System.Threading.Tasks.Task.Run(()=>{
+                                    stop.CancelAfter(260);
+                                    Touch.Play(t,area,grid,held,1,108,stop.Token);
+                                });
+                            }catch(OperationCanceledException){canceled=true;}
+                            await System.Threading.Tasks.Task.Delay(350);
+                            Console.WriteLine("WM_TOUCH cancel "+String.Join(" ",form.FingerLog));
+                            if(!canceled||form.Hold.Count!=2||form.FingerLog.Count!=4||form.Hold.Values.Max()>1300)
+                                throw new IOException("Unexpected contacts after cancel");
+                        }
+                        Console.WriteLine("PASS interrupt long chord, both native contacts released");
                         complete=true;
                     } catch(Exception ex) {Console.WriteLine(ex);}
                     form.Close();

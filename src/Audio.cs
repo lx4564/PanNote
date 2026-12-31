@@ -128,7 +128,7 @@ namespace PanNote
             int i=(int)bin;
             return i>=N/2-1 ? 0 : spectrum[i]+(spectrum[i+1]-spectrum[i])*(bin-i);
         }
-        public static Song Extract(float[] x,string title) {
+        public static Song Extract(float[] x,string title,Instrument profile=null) {
             double[] re=new double[N],im=new double[N],window=new double[640];
             for(int i=0;i<640;i++) window[i]=.5-.5*Math.Cos(2*Math.PI*i/639);
             double peak=0;
@@ -166,10 +166,11 @@ namespace PanNote
                 while(j<stable.Length && stable[j]==stable[i]) j++;
                 if(stable[i]!=0 && j-i>=4) {
                     int last=i;
-                    notes.Add(new Hit(i*20,stable[i]));
+                    notes.Add(new Hit(i*20,stable[i],(j-i)*20));
                     for(int k=i+7;k<j-3;k++) {
                         if(k-last>=7 && energies[k]>energies[k-2]*5 && energies[k-1]>energies[k-2]*1.5) {
-                            notes.Add(new Hit(k*20,stable[i])); last=k;
+                            notes[notes.Count-1].Length=(k-last)*20;
+                            notes.Add(new Hit(k*20,stable[i],(j-k)*20)); last=k;
                         }
                     }
                 }
@@ -177,7 +178,7 @@ namespace PanNote
             }
             if(notes.Count==0) throw new InvalidDataException("没有检测到稳定旋律，请尝试清晰的人声或单乐器音频。");
             int start=notes[0].Time;
-            return Midi.Map(notes.Select(h=>new Hit(h.Time-start,h.Pad)).ToList(),new Song(title,"本地音频 · 估算主旋律"));
+            return Midi.Map(notes.Select(h=>new Hit(h.Time-start,h.Pad,h.Length)).ToList(),new Song(title,"本地音频 · 估算主旋律","",profile));
         }
     }
 }

@@ -82,7 +82,7 @@ namespace PanNote
                 Style.Caption(g,captions[i],i==0||i==3?Style.Base:Style.Ink,14,left[i]+size[i]/2,28);
             }
             Style.Caption(g,Style.Time(PositionMs)+" / "+Style.Time(LengthMs),Style.Ink,12,334,28);
-            Style.Caption(g,Playing?BrakeHint:PositionMs>0?"已暂停   ·   继续演奏或停止归零":"请先打开手碟   ·   演奏时可滚轮停止",Playing?Style.Mint:Style.Slate,13,197,62);
+            Style.Caption(g,Playing?BrakeHint:PositionMs>0?"已暂停   ·   继续演奏或停止归零":"请先打开乐器   ·   演奏时可滚轮停止",Playing?Style.Mint:Style.Slate,13,197,62);
         }
     }
 
@@ -90,7 +90,10 @@ namespace PanNote
         int received;
         string message="本窗口将自动测试 3 个音区，不会操作游戏。";
         readonly CancellationTokenSource stop=new CancellationTokenSource();
-        public TouchCheck() {
+        readonly string sample;
+        public TouchCheck(Instrument profile=null) {
+            var instrument=profile??Instrument.Pan;
+            sample=instrument.IsTian?"BFI":"BFG";
             Text="PanNote · 桌面触控自检";StartPosition=FormStartPosition.CenterParent;
             FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;
             BackColor=Style.Card;ClientSize=new Size(510,218);DoubleBuffered=true;
@@ -102,9 +105,10 @@ namespace PanNote
                     await Task.Delay(600,token);
                     var t=new Target {Handle=Handle,Pid=(uint)Process.GetCurrentProcess().Id};
                     var bounds=Touch.Area(t);
-                    var pts=new Point[9];
-                    for(int i=0;i<9;i++)pts[i]=new Point(125+(i%3)*130,138);
-                    var song=Song.Demo("test",150,"012");
+                    var pts=new Point[instrument.Count];
+                    for(int i=0;i<pts.Length;i++)pts[i]=new Point(120+i*18,184);
+                    var song=Song.ReadKeys(sample,"触控自检",150,instrument);
+                    for(int i=0;i<sample.Length;i++)pts[instrument.Keys.IndexOf(sample[i])]=new Point(125+i*130,138);
                     await Task.Run(()=>Touch.Play(t,bounds,pts,song,1,108,token));
                     await Task.Delay(250,token);
                     message=received==3?"自检通过，Windows 已接收 3 次触控。可以关闭此窗口。":"只收到 "+received+" 次触控，请检查显示缩放与窗口遮挡。";
@@ -118,7 +122,7 @@ namespace PanNote
             Style.Caption(g,message,Style.Slate,13,255,70,false);
             for(int i=0;i<3;i++){
                 Style.Box(g,i<received?Style.Mint:Style.Fill,87+i*130,100,76,76,38);
-                Style.Caption(g,"BFG"[i].ToString(),i<received?Style.Base:Style.Ink,22,125+i*130,138);
+                Style.Caption(g,sample[i].ToString(),i<received?Style.Base:Style.Ink,22,125+i*130,138);
             }
         }
     }

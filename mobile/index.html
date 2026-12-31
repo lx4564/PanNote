@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'unsafe-inline';style-src 'unsafe-inline'">
-<title>PanNote · 九音手碟</title>
+<title>PanNote · 九音手碟与天钿变声器</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#10121d;color:#f6f6ff;font:15px/1.55 system-ui,sans-serif;max-width:1020px;padding:calc(14px + env(safe-area-inset-top)) 15px calc(30px + env(safe-area-inset-bottom))}
 header,.row,summary{display:flex;align-items:center;gap:8px}header{margin:0 3px 16px}header strong{font-size:24px;letter-spacing:-1px}header i{color:#60efd1;font-size:27px;font-style:normal}small,#info,#msg{color:#b3bad5;font-size:13px}header small,.right{margin-left:auto}
@@ -18,8 +18,21 @@ section,details{padding:16px;background:#1b1e30;border:1px solid #282d44;border-
 #pads button:nth-child(n+7):before,#pads button:first-child:after{content:'';position:absolute;top:6px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
 #pads button:first-child:after{top:auto;bottom:6px}
 #pads button.on{background:#516a8a}
+#pads.tian button:before,#pads.tian button:after{content:none}
+#pads.tian button{color:#8befda}
+#pads.tian button[data-range=high]{color:#c2b2ff}
+#pads.tian button[data-range=low]{color:#ffba91}
+#pads.tian button[data-range=high]:before,#pads.tian button[data-range=low]:after{content:'';position:absolute;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:currentColor}
+#pads.tian button[data-range=high]:before{top:6px}
+#pads.tian button[data-range=low]:after{bottom:6px}
+#pads.tian button{display:flex;align-items:center;justify-content:center;gap:4px}
+#pads.tian button span{font-size:10px;opacity:.8}
+#editor label{display:flex;align-items:center;gap:5px;font-size:13px;color:#8befda}#groups{min-height:20px;width:16px;accent-color:#64ebcf}
+#map,#find{font-size:14px;padding:10px 4px}
+@media(max-width:365px){#nine,#fifteen{padding-inline:4px;font-size:14px;white-space:nowrap}#fifteen{flex:1.5}#pads.tian button{padding:0 2px;gap:3px}}
 </style>
-<header><i>✾</i><strong>PanNote</strong><small>九音手碟 · 随身曲库</small></header>
+<header><i>✾</i><strong>PanNote</strong><small>双乐器 · 随身曲库</small></header>
+<div class=row style="margin:0 0 14px"><button id=nine class=grow>九音手碟</button><button id=fifteen class=grow>天钿变声器 · 15 音</button></div>
 <main><div>
 <section>
 <div class=row style="margin:0"><h2 id=title class=grow></h2><b id=score></b></div>
@@ -30,17 +43,17 @@ section,details{padding:16px;background:#1b1e30;border:1px solid #282d44;border-
 <div id=panelState hidden><div class=row><small id=panelLabel class=grow></small><button id=closePanel>关闭悬浮窗</button></div></div>
 <p id=msg role=status>点音区试音，拖动时间线选择起点。</p>
 </section>
-<details><summary>导出与跨端互通</summary><p>将曲谱保存到文件，在另一台设备上用 PanNote 导入。</p><div class=row><button id=pan class=grow>导出 PAN</button><button id=mid class=grow>导出 MIDI</button></div></details>
+<details><summary>导出与跨端互通</summary><p>将曲谱保存到文件，在另一台设备上用 PanNote 导入。</p><div class=row><button id=pan class=grow>导出 PAN</button><button id=mid class=grow>导出 MIDI</button></div><button id=convert class="full" style="margin-top:10px">转为天钿版</button></details>
 </div><div>
 <section><h3>我的曲库</h3>
 <div class=row><label class="mint grow file">＋ 导入音乐或曲谱<input type=file id=file hidden></label><button id=paste>粘贴谱</button></div>
-<div hidden id=editor><textarea id=body rows=4 placeholder="低6 3 [46] - 高1 高2 高3"></textarea><div class=row><input id=name class=grow placeholder=曲名 maxlength=60><button id=save>保存</button></div></div>
-<div class=row><input type=search id=query placeholder="搜索曲名"><button id=find style="white-space:nowrap">在线找谱 ↗</button></div>
+<div hidden id=editor><textarea id=body rows=4 placeholder="低6 3 [46] - 高1 高2 高3"></textarea><label><input type=checkbox id=groups>地图工坊易读按键 · 连写为和弦，空格分拍</label><div class=row><input id=name class=grow placeholder=曲名 maxlength=60><button id=save>保存</button></div></div>
+<div class=row><input type=search id=query placeholder="搜索曲名"></div><div class=row><button id=find class=grow>洛克乐谱 ↗</button><button id=map class=grow>地图工坊 ↗</button></div>
 <div id=list></div><button id=undo hidden>恢复上次删除</button>
 </section>
 <details><summary>使用指南与权限说明</summary>
 <p>支持 PAN、TXT、MIDI 和设备可解码的音频。音频限 20 MB、3 分钟，适合清唱与单旋律，复杂伴奏可能产生错音。曲库保存在当前设备，请定期导出备份。</p>
-<p>「在线找谱」打开洛克乐谱网站，下载 MIDI 后回到这里导入。粘贴简谱可用 低6、3、4、5、6、7、高1、高2、高3。按键谱支持首行 BPM=120，方括号为和弦，短横线为休止。</p>
-<p>仅 Android 安装包提供游戏演奏。启用 PanNote 无障碍服务后重新点击「游戏演奏」，切回横屏游戏即可显示。回到本应用不会结束悬浮窗会话。关掉悬浮窗后请重新点「游戏演奏」。点击曲名换歌，拖动进度条选位置，可暂停、继续或回到开头。为恢复悬浮窗，开启后在设备内保存队列和进度，关闭时清除。首次核对数字后保存，之后直接点演奏。确认游戏规则允许后再开始。切出游戏或锁屏立即停奏，返回时不会自动演奏。使用完可在系统设置中关闭服务。</p></details>
+<p>点「地图工坊」可打开当前乐器的目录，下载 MIDI 后回到这里导入。天钿支持低5 到高5、工作台键谱（F:0@2 H:1@1）及三排按键。手碟简谱可用 低6、3、4、5、6、7、高1、高2、高3。按键谱支持首行 BPM=120，方括号为和弦，短横线为休止。</p>
+<p>仅 Android 安装包提供游戏演奏。启用 PanNote 无障碍服务后重新点击「游戏演奏」，切回横屏游戏即可显示。回到本应用不会结束悬浮窗会话。关掉悬浮窗后请重新点「游戏演奏」。点击曲名换歌，拖动进度条选位置，可暂停、继续或回到开头。为恢复悬浮窗，开启后在设备内保存队列和进度，关闭时清除。两种乐器独立校准。首次核对数字后保存，之后直接点演奏。切换乐器需再点「游戏演奏」。天钿的控制条靠下，同拍可同时触控。为便于暂停，安卓游戏内单次按住最长 420 毫秒，密集段会更短。确认游戏规则允许后再开始。切出游戏或锁屏立即停奏，返回时不会自动演奏。使用完可在系统设置中关闭服务。</p></details>
 </div></main>
 <script src="core.js"></script><script src="app.js"></script></html>
