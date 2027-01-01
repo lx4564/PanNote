@@ -30,7 +30,7 @@ namespace PanNote
         internal static byte[] Fetch(string url,bool allowStorage=false)
         {
             var req=(HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent="PanNote/3.0 (Windows; personal score lookup)";
+            req.UserAgent="PanNote/3.0.1 (Windows; personal score lookup)";
             req.Timeout=15000; req.ReadWriteTimeout=10000;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             req.AllowAutoRedirect=false;
@@ -53,8 +53,9 @@ namespace PanNote
                 return output.ToArray();
             }
         }
-        public static List<Entry> Search(string q)
+        public static List<Entry> Search(string q,Instrument instrument)
         {
+            if(instrument!=Instrument.Pan)throw new InvalidOperationException("洛克乐谱仅用于九音手碟。");
             string html=Encoding.UTF8.GetString(Fetch(Host+"/library?q="+Uri.EscapeDataString(q)));
             return Results(html);
         }
@@ -75,7 +76,7 @@ namespace PanNote
         }
         public static Song Download(Entry e,Instrument profile=null)
         {
-            if(e.MapForge || !SafeUrl(e.Url)) throw new InvalidDataException("来源链接无效。");
+            if(profile!=Instrument.Pan || e.MapForge || !SafeUrl(e.Url)) throw new InvalidDataException("来源链接无效。");
             var html=Encoding.UTF8.GetString(Fetch(e.Url)).Replace(@"\u0026","&").Replace("&amp;","&");
             var link=Regex.Match(html,"/api"+e.Url.Substring(Host.Length)+@"/file\?download=1(?:&version=[0-9a-f-]{36})?");
             if(!link.Success) throw new IOException("作品页没有公开的 MIDI 下载链接，请查看原页。");

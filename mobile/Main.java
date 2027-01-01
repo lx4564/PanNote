@@ -69,13 +69,10 @@ public class Main extends Activity {
     tip("已关闭游戏悬浮窗");
    });
   }
-  @JavascriptInterface public void mapForge(boolean tian){
-   String instrument=tian?"tiandian-fifteen-v1":"handpan-nine-v1";
-   Uri uri=Uri.parse("https://www.mapforge.top/scores?instrument="+instrument+"&sort=newest");
+  @JavascriptInterface public void openScores(boolean tian,String query){
+   Uri uri=Uri.parse(tian?"https://www.mapforge.top/scores?instrument=tiandian-fifteen-v1&sort=newest":
+       "https://rocomusic.cn/library?q="+Uri.encode(query));
    runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception e){tip("请安装浏览器");}});
-  }
-  @JavascriptInterface public void search(String q){
-   runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://rocomusic.cn/library?q="+Uri.encode(q))));}catch(Exception e){tip("请安装浏览器");}});
   }
   @JavascriptInterface public void exportFile(String name,String base){
    if(base.length()>2000000)return;

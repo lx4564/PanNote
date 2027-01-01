@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using System.Reflection;
 
 [assembly: AssemblyTitle("PanNote · 手碟与天钿变声器")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.0.1.0")]
 
 namespace PanNote
 {
@@ -96,9 +96,8 @@ namespace PanNote
             var device=Put(this,new Tile(),350,516,690,154);
             tabs=new[]{
                 ActionAt(left,"我的曲库",10,16,82,36,()=>Switch(0)),
-                ActionAt(left,"在线找谱",93,16,78,36,()=>Switch(1)),
-                ActionAt(left,"示例",255,16,50,36,()=>Switch(2)),
-                ActionAt(left,"地图工坊",172,16,82,36,()=>Switch(3))};
+                ActionAt(left,"洛克乐谱 · 九音",96,16,134,36,()=>Switch(1)),
+                ActionAt(left,"示例",234,16,69,36,()=>Switch(2))};
             foreach(var tabButton in tabs)tabButton.Font=Style.Face(9,true);
             var field=Put(left,new Tile{Surface=Style.Base,BackColor=Style.Card,Radius=9},16,67,211,37);
             search.MaxLength=100;search.ForeColor=Style.Ink;search.BackColor=Style.Base;search.BorderStyle=BorderStyle.None;
@@ -110,7 +109,7 @@ namespace PanNote
             search.LostFocus+=(s,e)=>{if(search.Text.Length==0 && search.Enabled){search.Hide();hint.Show();}};
             search.TextChanged+=(s,e)=>{if(!search.Focused){hint.Visible=search.Text.Length==0;search.Visible=search.Text.Length!=0;}};
             search.Hide();
-            search.TextChanged+=(s,e)=>{if(!updating && tab!=1) Filter(null);};
+            search.TextChanged+=(s,e)=>{if(!updating && !IsRocoTab){if(IsMapTab)mapSearching=false;Filter(null);}};
             search.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;Search();}};
             find=ActionAt(left,"搜索",234,67,64,37,Search);
             collection=TextAt(left,"",18,112,191,25,8.8f,false,Style.Slate);
@@ -124,12 +123,12 @@ namespace PanNote
             Put(listArea,catalog,0,0,292,305,true);
             catalog.Dock=DockStyle.Fill;
             catalog.SelectedIndexChanged+=(s,e)=>{if(!updating) SelectEntry();};
-            catalog.DoubleClick+=(s,e)=>{if(tab==1||tab==3)Acquire();};
+            catalog.DoubleClick+=(s,e)=>{if(tab==1)Acquire();};
             catalog.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Delete && tab==0)Acquire();};
             empty=TextAt(left,"",24,165,266,184,10,false,Style.Slate);
             empty.TextAlign=ContentAlignment.MiddleCenter;empty.BringToFront();
             acquire=ActionAt(left,"加入曲库",16,456,137,35,Acquire);
-            source=ActionAt(left,"文件位置",161,456,137,35,()=>{if(tab==3)PickFile();else OpenSource();});
+            source=ActionAt(left,"文件位置",161,456,137,35,()=>{if(IsMapTab)PickFile();else OpenSource();});
             ActionAt(left,"导入音乐 / 曲谱",16,508,188,40,PickFile,"\uE710",true);
             ActionAt(left,"粘贴谱",212,508,86,40,Paste);
             fileHint=TextAt(left,"支持拖入本地文件",17,553,145,31,8.7f,false,Style.Slate);
@@ -225,11 +224,11 @@ namespace PanNote
             section.ForeColor=endAt>0?Style.Peach:Style.Ink;
             foreach(var c in edits)c.Enabled=idle;
             bool loaded=board.Song!=null;
-            mapPrev.Enabled=idle&&mapPage>1;mapNext.Enabled=idle&&mapPage>0&&mapHasMore;
+            mapPrev.Enabled=idle&&!mapSearching&&mapPage>1;mapNext.Enabled=idle&&!mapSearching&&mapPage>0&&mapHasMore;
             convert.Enabled=idle&&loaded;convert.Text=profile.IsTian?"转为手碟版":"转为天钿版";
-            convert.Visible=fileHint.Visible=tab!=3;
-            mapPrev.Visible=mapNext.Visible=mapOpen.Visible=tab==3;
-            find.Text=tab==3&&mapPage==0?"加载":"搜索";
+            convert.Visible=fileHint.Visible=!IsMapTab;
+            mapPrev.Visible=mapNext.Visible=mapOpen.Visible=IsMapTab;
+            find.Text=IsMapTab&&mapPage==0?"加载":"搜索";
             var target=TargetWindow;
             bool ready=target!=null && (!IsTouch||pads!=null) && loaded && !blocked;
             stop.Enabled=cancel!=null || (!busy&&cursor>0);
@@ -237,7 +236,7 @@ namespace PanNote
             preview.Text=cancel!=null&&listening?"暂停试听":cursor>0?"继续试听":"本地试听";
             preview.Glyph=cancel!=null&&listening?"\uE769":"\uE768";
             track.Enabled=rewind.Enabled=loaded&&!busy;
-            source.Enabled=idle && (tab==3||Selected!=null && (Selected.Folder!=null||Library.SafeUrl(Selected.Url)));
+            source.Enabled=idle && (IsMapTab||Selected!=null && (Selected.Folder!=null||Library.SafeUrl(Selected.Url)));
             acquire.Enabled=idle && Selected!=null;
             section.Enabled=save.Enabled=rank.Enabled=idle&&loaded;
             trial.Enabled=idle&&target!=null&&!blocked;

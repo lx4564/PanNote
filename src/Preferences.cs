@@ -20,6 +20,7 @@ namespace PanNote
             speedButton.Text="1.00 ×";board.Mapping=keys;
             LoadPreferences();
             Text="PanNote   ·   "+profile.Name;
+            tabs[1].Text=profile.IsTian?"地图工坊 · 15 音":"洛克乐谱 · 九音";
             demos=profile.Examples().Select(s=>new Entry(s)).ToList();
             for(int i=0;i<instruments.Length;i++){
                 bool selected=i==(profile.IsTian?1:0);
@@ -33,7 +34,7 @@ namespace PanNote
             if(profile==next||busy||cancel!=null)return;
             StopAudition();
             if(remote!=null)remote.Dismiss();
-            pads=null;lastArea=Rectangle.Empty;profile=next;results.Clear();mapItems.Clear();searched=false;mapPage=0;
+            pads=null;lastArea=Rectangle.Empty;profile=next;results.Clear();mapItems.Clear();mapMatches.Clear();searched=mapSearching=mapHasMore=false;mapPage=0;
             updating=true;search.Clear();updating=false;
             Array.Clear(queries,0,queries.Length);ApplyProfile();
             Switch(shelf.Items.Any(e=>e.Cached.InstrumentType==profile)?0:2);

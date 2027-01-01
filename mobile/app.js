@@ -41,6 +41,8 @@ function buildPads(){
  $('body').placeholder=tian?'低5 低6 低7 1 [35] 高1 高5':'低6 3 [46] - 高1 高2 高3'
  $('nine').className=tian?'grow':'mint grow'
  $('fifteen').className=tian?'mint grow':'grow'
+ $('find').textContent=tian?'十五音找谱 · 地图工坊 ↗':'九音找谱 · 洛克乐谱 ↗'
+ $('query').placeholder=tian?'搜索本机天钿曲库':'搜索九音曲名'
  $('convert').textContent=tian?'转为手碟版':'转为天钿版'
 }
 function switchMode(type,wanted){
@@ -110,14 +112,10 @@ function numbered(raw,type=mode){
  }))
 }
 $('save').onclick=()=>{try{let grouped=$('groups').checked;add(parseText(grouped?$('body').value:numbered($('body').value),mode,grouped),$('name').value);$('groups').checked=false;$('editor').hidden=true}catch(e){msg(e.message)}}
-$('map').onclick=()=>{
- if(window.Phone)Phone.mapForge(mode==='tian')
- else window.open('https://www.mapforge.top/scores?instrument='+(mode==='tian'?'tiandian-fifteen-v1':'handpan-nine-v1')+'&sort=newest','_blank','noopener')
-}
 $('find').onclick=()=>{
- let q=$('query').value.trim()
- if(window.Phone)Phone.search(q)
- else window.open('https://rocomusic.cn/library?q='+encodeURIComponent(q),'_blank','noopener')
+ const tian=mode==='tian',q=tian?'':$('query').value.trim()
+ if(window.Phone)Phone.openScores(tian,q)
+ else window.open(tian?'https://www.mapforge.top/scores?instrument=tiandian-fifteen-v1&sort=newest':'https://rocomusic.cn/library?q='+encodeURIComponent(q),'_blank','noopener')
 }
 $('file').onchange=async e=>{
  let f=e.target.files[0];if(!f)return

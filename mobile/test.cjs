@@ -66,17 +66,19 @@ vm.runInContext(String.raw`
  let bridge=[],sent,startAt,scope
  globalThis.window=globalThis
  globalThis.Phone={
-  changeInstrument:()=>bridge.push('changed'),mapForge:t=>scope=t,
+  changeInstrument:()=>bridge.push('changed'),openScores:(t,q)=>scope=[t,q],
   prepare:(text,at)=>{sent=JSON.parse(text);startAt=at}
  }
- $('fifteen').onclick();$('map').onclick()
- assert.equal(bridge.length,1);assert.equal(scope,true)
+ $('fifteen').onclick();$('query').value='本地曲名';$('find').onclick()
+ assert.ok($('find').textContent.includes('地图工坊')&&!$('find').textContent.includes('洛克乐谱'))
+ assert.equal(bridge.length,1);assert.deepEqual(scope,[true,''])
  $('seek').value=600;$('speed').value=1.5;$('game').onclick()
  assert.equal(startAt,400)
  assert.ok(sent.every(s=>s.mode==='tian'))
  assert.deepEqual(sent[0].notes,[[0,3,667],[0,14,167],[667,0,333]])
- $('nine').onclick();$('map').onclick();$('game').onclick()
- assert.equal(bridge.length,2);assert.equal(scope,false)
+ $('nine').onclick();assert.equal($('query').value,'');$('query').value='九音搜索';$('find').onclick();$('game').onclick()
+ assert.ok($('find').textContent.includes('洛克乐谱')&&!$('find').textContent.includes('地图工坊'))
+ assert.equal(bridge.length,2);assert.deepEqual(scope,[false,'九音搜索'])
  assert.ok(sent.every(s=>s.mode==='pan'&&s.notes.every(n=>n[1]<9)))
  console.log('PASS Android bridge, instrument switch, scoped library, tempo and seek')
  console.log('PASS 15 pads, timed chords, rests, holds, MIDI and PAN2, seek, isolated playlists, conversion')

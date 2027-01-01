@@ -94,7 +94,10 @@ namespace PanNote
             }
             mapItems.Add(new Entry("目录自检","地图工坊 · 自检","https://www.mapforge.top/scores/test"));
             mapPage=1;mapHasMore=true;
-            Switch(3);
+            var roco=new Entry("手碟目录测试","九音","https://rocomusic.cn/scores/12345678-1111-2222-3333-123456789abc");
+            mapItems.Add(roco);
+            Switch(1);
+            if(!IsMapTab || IsRocoTab || !tabs[1].Text.Contains("地图工坊") || tabs.Length!=3)throw new IOException("Tian online route wrong");
             if(catalog.Items.Count!=1 || !mapNext.Enabled || mapPrev.Enabled || convert.Visible ||
                 !mapOpen.Visible || !source.Enabled || play.Enabled || preview.Enabled || !acquire.Enabled)
                 throw new IOException("Directory state incorrect");
@@ -103,7 +106,13 @@ namespace PanNote
             ChangeProfile(Instrument.Pan);
             if(mapItems.Count!=0 || mapPage!=0 || !convert.Visible || mapNext.Visible)
                 throw new IOException("Directory not reset");
-            Console.WriteLine("PASS directory controls, local filter, MIDI import access and profile reset");
+            results.Add(roco);
+            results.Add(new Entry("错误网站","天钿","https://www.mapforge.top/scores/other"));
+            Switch(1);
+            if(IsMapTab||!IsRocoTab||mapOpen.Visible||!tabs[1].Text.Contains("洛克乐谱")||catalog.Items.Count!=1||Selected!=roco||search.Text!="")
+                throw new IOException("Handpan online route wrong");
+            results.Clear();Switch(2);
+            Console.WriteLine("PASS separate online tabs, mixed-source rejection, filters and profile reset");
             if(pads!=null||keys.Length!=9)throw new IOException("Leaked grid across instrument switch");
             Console.WriteLine("PASS two-corner calibration and instrument switching");
             if(tab!=2||board.Song==null)throw new IOException("Missing demo");
@@ -358,7 +367,12 @@ namespace PanNote
             var store=new Shelf(path);store.Add(chord);store.Add(converted);
             var saved=new Shelf(path);
             Check(saved.Items.Count==2 && saved.Failed==0 && saved.Items.Any(e=>e.Cached.InstrumentType==inst && e.Cached.Export()==chord.Export()),"mixed profiles and reload");
-            var fixture="<a href=\"/scores/练习-1\" class=\"routehub-pack-card group\"><h3 class=\"routehub-pack-card__title\">A &amp; B</h3><span class=\"routehub-pack-card__author\">作者 abc</span></a>";
+            var fixture="<a href=\"/scores/练习-1\" class=\"routehub-pack-card group\"><h3 class=\"routehub-pack-card__title\">A &amp; B</h3><span class=\"routehub-pack-card__author\">作者 abc</span><span class=\"routehub-card-chip tiandian-tag\">天钿变声器</span></a>";
+            Check(MapLibrary.Parse(fixture.Replace("tiandian-tag","handpan-tag")).Count==0 &&
+                MapLibrary.Parse(fixture.Replace("天钿变声器","九音手碟")).Count==0,"reject non-Tian and unverified cards");
+            Check(MapLibrary.Page(2)=="https://www.mapforge.top/scores?instrument=tiandian-fifteen-v1&sort=newest&page=2","Tian scope kept on page two");
+            var matches=MapLibrary.Search("测试作者",n=>{var p=new MapLibrary.DirectoryPage{HasMore=n==1};p.Add(new Entry("曲"+n,n==1?"甲":"测试作者","https://www.mapforge.top/scores/"+n));return p;});
+            Check(matches.Count==1 && matches[0].Url.EndsWith("/2"),"search reaches second page in Tian directory");
             Check(MapLibrary.Parse(fixture).Single().Title=="A & B" && !MapLibrary.Valid("https://www.mapforge.top/scores/%2Fetc") &&
                 !MapLibrary.Valid("https://www.mapforge.top.example/scores/1"),"MapForge catalog and URL constraints");
             using(var audio=Tone.Render(rows,1,CancellationToken.None)){
@@ -455,16 +469,14 @@ namespace PanNote
             Invalid(()=>Melody.Extract(new float[8000],"silent"),"reject silence");
         }
         static void Online() {
-            var all=Library.Search("小星星");
+            var all=Library.Search("小星星",Instrument.Pan);
             Check(all.Count>0,"online search");
-            Check(all.All(e=>Library.SafeUrl(e.Url)),"validated community directory entries");
+            Check(all.All(e=>!e.MapForge && Library.SafeUrl(e.Url)),"validated community directory entries");
             MapDirectory();
         }
         static void MapDirectory(){
-            foreach(var profile in new[]{Instrument.Tian,Instrument.Pan}){
-                var page=MapLibrary.Get(profile,1);
-                Check(page.Count>0&&page.All(x=>x.MapForge),"MapForge public directory "+profile.Name+" count="+page.Count);
-            }
+            var page=MapLibrary.Search("",MapLibrary.Get);
+            Check(page.Count>0&&page.All(x=>x.MapForge),"MapForge Tian-only directory, entries="+page.Count);
         }
         [STAThread] public static int Main(string[] args) {
             try {

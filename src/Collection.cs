@@ -10,24 +10,29 @@ using System.Collections.Generic;
 namespace PanNote
 {
     internal sealed partial class MainWindow {
-        readonly string[] queries={"","","",""};
+        readonly string[] queries={"","",""};
+        bool IsMapTab {get{return tab==1&&profile==Instrument.Tian;}}
+        bool IsRocoTab {get{return tab==1&&profile==Instrument.Pan;}}
+        bool mapSearching;
+        List<Entry> mapMatches=new List<Entry>();
         List<Entry> mapItems=new List<Entry>();
         int mapPage;
         bool mapHasMore;
         void OpenMap(){
-            try{Process.Start(new ProcessStartInfo(MapLibrary.Page(profile,Math.Max(mapPage,1))){UseShellExecute=true});}
+            if(!IsMapTab)return;
+            try{Process.Start(new ProcessStartInfo(MapLibrary.Page(mapSearching?1:Math.Max(mapPage,1))){UseShellExecute=true});}
             catch(Exception ex){Report(ex.Message,true);}
         }
         async void LoadPage(int page){
-            if(busy||cancel!=null||closing||page<1)return;
+            if(!IsMapTab||busy||cancel!=null||closing||page<1)return;
             busy=true;State();Report("正在读取地图工坊 · "+profile.Name+" 第 "+page+" 页…");
             try{
-                var entries=await Task.Run(()=>MapLibrary.Get(profile,page));
+                var entries=await Task.Run(()=>MapLibrary.Get(page));
                 if(closing)return;
                 if(entries.Count==0&&page>1 || page>1&&entries.Count>0&&mapItems.Count>0&&mapItems[0].Url==entries[0].Url){
                     mapHasMore=false;Report("已到最后一页。");return;
                 }
-                mapItems=entries;mapPage=page;mapHasMore=entries.HasMore;
+                mapSearching=false;mapItems=entries;mapPage=page;mapHasMore=entries.HasMore;
                 Filter(null);
                 Report("地图工坊 · "+profile.Name+"。双击打开作品页，下载 MIDI 后拖入，或粘贴工作台键谱。");
             }catch(Exception ex){Report("目录加载失败，可打开地图工坊网页。"+ex.Message,true);}
@@ -53,34 +58,34 @@ namespace PanNote
                 tabs[i].ForeColor=i==index?Style.Ink:Style.Slate;
                 tabs[i].Invalidate();
             }
-            acquire.Text=tab==0?"删除曲谱":tab==3?"打开作品":tab==1?"检测并入库":"加入曲库";
+            acquire.Text=tab==0?"删除曲谱":IsMapTab?"打开作品":tab==1?"检测并入库":"加入曲库";
             acquire.ForeColor=tab==0?Style.Peach:Style.Mint;
             tips.SetToolTip(search,tab==1?"输入曲名或作者，按 Enter 联网搜索。":"输入曲名或作者即可筛选。");
             Filter(wanted);
-            if(tab==3 && mapPage==0)LoadPage(1);
+            if(IsMapTab && mapPage==0)LoadPage(1);
         }
         void Filter(Entry wanted) {
-            var entries=tab==0?shelf.Items:tab==3?mapItems:tab==1?results:demos;
-            var list=entries.Where(x=>(x.Cached==null||x.Cached.InstrumentType==profile) && (tab==1||x.Matches(search.Text))).ToList();
+            var entries=tab==0?shelf.Items:IsMapTab?(mapSearching?mapMatches:mapItems):IsRocoTab?results:demos;
+            var list=entries.Where(x=>(x.Cached==null||x.Cached.InstrumentType==profile) && (IsRocoTab||x.Matches(search.Text)) && (tab!=1 || (IsMapTab?x.MapForge:!x.MapForge && Library.SafeUrl(x.Url)))).ToList();
             if(byRating)list=list.OrderByDescending(x=>x.Cached==null?-1:x.Cached.Rating).ToList();
             updating=true;catalog.BeginUpdate();
             catalog.Items.Clear();catalog.Items.AddRange(list.Cast<object>().ToArray());
             if(list.Count>0)catalog.SelectedIndex=Math.Max(0,list.IndexOf(wanted));
             catalog.EndUpdate();updating=false;
             empty.Visible=list.Count==0;
-            empty.Text=tab==3?(mapPage==0?"点「加载」读取当前乐器的目录\n也可以直接打开地图工坊":"本页没有匹配的曲谱\n可翻页或打开地图工坊搜索"):tab==1?searched?"没有找到 MIDI\n\n可以导入本地文件或粘贴键谱":"输入曲名或作者，点击搜索\n\n双击结果获取全谱并检测匹配":
+            empty.Text=IsMapTab?(mapSearching?"地图工坊没有匹配的十五音谱\n清空搜索框返回目录":mapPage==0?"点「加载」读取当前乐器的目录\n也可以直接打开地图工坊":"本页没有匹配的十五音谱\n点击搜索可查全部天钿谱"):tab==1?searched?"没有找到 MIDI\n\n可以导入本地文件或粘贴键谱":"输入曲名或作者，点击搜索\n\n双击结果获取全谱并检测匹配":
                 search.Text.Length>0?"没有匹配的曲谱":"曲库还是空的\n\n导入音乐或添加一首示例开始";
-            collection.Text=(tab==3?"工坊 · 第 "+mapPage+" 页":tab==1?"洛克乐谱":tab==0?"个人收藏":"练习曲")+"   ·   "+list.Count+" 首";
+            collection.Text=(IsMapTab?"工坊 · 第 "+mapPage+" 页":tab==1?"洛克乐谱":tab==0?"个人收藏":"练习曲")+"   ·   "+list.Count+" 首";
             SelectEntry();
         }
         void SelectEntry() {
             var e=Selected;
             var song=e==null?null:e.Cached;
             if(board.Song!=song){board.Song=song;track.SetSong(song);cursor=endAt=0;UpdateTime();}
-            source.Text=tab==3?"导入 MIDI":"作品原页";
-            sort.Visible=tab!=3;
-            if(tab==3)collection.Text=mapPage==0?profile.Name+" · 地图工坊":profile.Name+" · 第 "+mapPage+" 页";
-            tips.SetToolTip(search,tab==3?"输入关键字筛选本页。搜索全部请点「打开地图工坊」。":tab==1?"输入曲名或作者，按 Enter 联网搜索。":"输入曲名或作者即可筛选。");
+            source.Text=IsMapTab?"导入 MIDI":"作品原页";
+            sort.Visible=!IsMapTab;
+            if(IsMapTab)collection.Text=mapSearching?"天钿 · 搜索结果 "+catalog.Items.Count+" 首":mapPage==0?profile.Name+" · 地图工坊":profile.Name+" · 第 "+mapPage+" 页";
+            tips.SetToolTip(search,IsMapTab?"输入可筛选本页，按 Enter 搜索地图工坊全部天钿谱。":tab==1?"输入曲名或作者，按 Enter 联网搜索。":"输入曲名或作者即可筛选。");
             title.Text=e!=null?e.Title:"等待选曲";
             subtitle.Text=e==null?"导入文件或从曲库选择一首歌":e.Credit;
             tips.SetToolTip(title,title.Text);
@@ -89,19 +94,30 @@ namespace PanNote
             rank.ForeColor=song==null?Style.Slate:Style.Rank(song.Rating);
             tips.SetToolTip(rank,song==null?"获取全谱后检测":song.Details());
             if(e!=null&&e.Folder!=null)source.Text="查看 MIDI";
-            Report(tab==3?"双击作品查看下载选项，下载 MIDI 后拖入，或粘贴工作台键谱。搜索框可筛选当前页。":song==null?tab==1?"输入曲名搜索，双击结果后下载完整 MIDI 并计算推荐分。":"可导入音乐、粘贴键谱，或从示例加入个人曲库。":
+            Report(IsMapTab?"双击作品查看下载选项，下载 MIDI 后拖入，或粘贴工作台键谱。按 Enter 搜索全部天钿谱。":song==null?tab==1?"输入曲名搜索，双击结果后下载完整 MIDI 并计算推荐分。":"可导入音乐、粘贴键谱，或从示例加入个人曲库。":
                 "拖动音符时间线选择起点，点击推荐分查看匹配详情。"+(song.Credit.Contains("音频")?"  音频仅估算主旋律，建议先试听。":""));
             State();
         }
         async void Search() {
             if(busy||cancel!=null)return;
-            if(tab==3 && mapPage==0){LoadPage(1);return;}
-            if(tab!=1){Filter(Selected);return;}
             string q=search.Text.Trim();
+            if(IsMapTab){
+                if(q.Length==0){LoadPage(1);return;}
+                busy=true;State();Report("正在搜索地图工坊的十五音谱…");
+                try{
+                    var matches=await Task.Run(()=>MapLibrary.Search(q,MapLibrary.Get));
+                    if(closing||!IsMapTab)return;
+                    mapMatches=matches;mapSearching=true;Filter(null);
+                    Report("地图工坊 · 天钿变声器   "+matches.Count+" 首。清空搜索框返回目录。");
+                }catch(Exception ex){Report("地图工坊搜索失败，未切换到其他网站。"+ex.Message,true);}
+                finally{busy=false;State();}
+                return;
+            }
+            if(!IsRocoTab){Filter(Selected);return;}
             if(q.Length==0){Report("请先输入曲名或作者。",true);return;}
             busy=true;State();Report("正在搜索洛克乐谱…");
             try{
-                results=await Task.Run(()=>Library.Search(q));searched=true;
+                results=await Task.Run(()=>Library.Search(q,profile));searched=true;
                 if(closing)return;
                 foreach(var e in results){
                     var item=shelf.Items.FirstOrDefault(x=>x.Cached.InstrumentType==profile && x.Url==e.Url);
@@ -115,7 +131,8 @@ namespace PanNote
         async void Acquire() {
             var e=Selected;
             if(e==null||busy||cancel!=null)return;
-            if(tab==3){OpenSource();return;}
+            if(IsMapTab){if(e.MapForge)OpenSource();return;}
+            if(IsRocoTab && e.MapForge)return;
             busy=true;State();
             try {
                 if(tab==0){
@@ -139,7 +156,7 @@ namespace PanNote
             var e=Selected;if(e==null)return;
             try {
                 if(e.Folder!=null) Process.Start(new ProcessStartInfo(e.Folder){UseShellExecute=true});
-                else if(Library.SafeUrl(e.Url))Process.Start(new ProcessStartInfo(e.Url){UseShellExecute=true});
+                else if(tab==1 && e.MapForge==IsMapTab && Library.SafeUrl(e.Url))Process.Start(new ProcessStartInfo(e.Url){UseShellExecute=true});
             }catch(Exception ex){Report(ex.Message,true);}
         }
         void Recycling(){
@@ -208,7 +225,7 @@ namespace PanNote
                 TextAt(d,"可用数字或按键。每音一拍，- 休止，[BJ] 和弦，首行可写 BPM=120。",20,59,485,35,9.2f,false,Style.Slate);
                 var body=Put(d,new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical,MaxLength=400000,
                     BackColor=Style.Fill,ForeColor=Style.Ink,BorderStyle=BorderStyle.FixedSingle,Font=Style.Face(11)},22,102,476,205);
-                var groups=Put(d,new CheckBox{Text="地图工坊易读按键  ·  连写为和弦，空格分拍",ForeColor=Style.Mint,Font=Style.Face(9)},22,313,476,35);
+                var groups=Put(d,new CheckBox{Text="易读按键  ·  连写为和弦，空格分拍",ForeColor=Style.Mint,Font=Style.Face(9)},22,313,476,35);
                 TextAt(d,(profile.IsTian?"低5 低6 低7 1 [35] 高1 高5":"低6 3 [46] - 高1 高2 高3")+"\n工作台键谱   F:0@2 H:1@1",20,349,290,58,9,false,Style.Slate);
                 DialogButton(d,"检测并入库",325,356,173,42,()=>{
                     try{

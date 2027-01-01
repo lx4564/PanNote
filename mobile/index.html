@@ -28,7 +28,7 @@ section,details{padding:16px;background:#1b1e30;border:1px solid #282d44;border-
 #pads.tian button{display:flex;align-items:center;justify-content:center;gap:4px}
 #pads.tian button span{font-size:10px;opacity:.8}
 #editor label{display:flex;align-items:center;gap:5px;font-size:13px;color:#8befda}#groups{min-height:20px;width:16px;accent-color:#64ebcf}
-#map,#find{font-size:14px;padding:10px 4px}
+#find{font-size:14px;padding:10px 4px}
 @media(max-width:365px){#nine,#fifteen{padding-inline:4px;font-size:14px;white-space:nowrap}#fifteen{flex:1.5}#pads.tian button{padding:0 2px;gap:3px}}
 </style>
 <header><i>✾</i><strong>PanNote</strong><small>双乐器 · 随身曲库</small></header>
@@ -47,13 +47,13 @@ section,details{padding:16px;background:#1b1e30;border:1px solid #282d44;border-
 </div><div>
 <section><h3>我的曲库</h3>
 <div class=row><label class="mint grow file">＋ 导入音乐或曲谱<input type=file id=file hidden></label><button id=paste>粘贴谱</button></div>
-<div hidden id=editor><textarea id=body rows=4 placeholder="低6 3 [46] - 高1 高2 高3"></textarea><label><input type=checkbox id=groups>地图工坊易读按键 · 连写为和弦，空格分拍</label><div class=row><input id=name class=grow placeholder=曲名 maxlength=60><button id=save>保存</button></div></div>
-<div class=row><input type=search id=query placeholder="搜索曲名"></div><div class=row><button id=find class=grow>洛克乐谱 ↗</button><button id=map class=grow>地图工坊 ↗</button></div>
+<div hidden id=editor><textarea id=body rows=4 placeholder="低6 3 [46] - 高1 高2 高3"></textarea><label><input type=checkbox id=groups>易读按键 · 连写为和弦，空格分拍</label><div class=row><input id=name class=grow placeholder=曲名 maxlength=60><button id=save>保存</button></div></div>
+<div class=row><input type=search id=query placeholder="搜索曲名"></div><div class=row><button id=find class=grow>九音找谱 · 洛克乐谱 ↗</button></div>
 <div id=list></div><button id=undo hidden>恢复上次删除</button>
 </section>
 <details><summary>使用指南与权限说明</summary>
 <p>支持 PAN、TXT、MIDI 和设备可解码的音频。音频限 20 MB、3 分钟，适合清唱与单旋律，复杂伴奏可能产生错音。曲库保存在当前设备，请定期导出备份。</p>
-<p>点「地图工坊」可打开当前乐器的目录，下载 MIDI 后回到这里导入。天钿支持低5 到高5、工作台键谱（F:0@2 H:1@1）及三排按键。手碟简谱可用 低6、3、4、5、6、7、高1、高2、高3。按键谱支持首行 BPM=120，方括号为和弦，短横线为休止。</p>
+<p>九音找谱只用洛克乐谱，十五音找谱只用地图工坊。天钿曲名请在打开的网站内搜索，下载 MIDI 后回到这里导入。天钿支持低5 到高5、工作台键谱（F:0@2 H:1@1）及三排按键。手碟简谱可用 低6、3、4、5、6、7、高1、高2、高3。按键谱支持首行 BPM=120，方括号为和弦，短横线为休止。</p>
 <p>仅 Android 安装包提供游戏演奏。启用 PanNote 无障碍服务后重新点击「游戏演奏」，切回横屏游戏即可显示。回到本应用不会结束悬浮窗会话。关掉悬浮窗后请重新点「游戏演奏」。点击曲名换歌，拖动进度条选位置，可暂停、继续或回到开头。为恢复悬浮窗，开启后在设备内保存队列和进度，关闭时清除。两种乐器独立校准。首次核对数字后保存，之后直接点演奏。切换乐器需再点「游戏演奏」。天钿的控制条靠下，同拍可同时触控。为便于暂停，安卓游戏内单次按住最长 420 毫秒，密集段会更短。确认游戏规则允许后再开始。切出游戏或锁屏立即停奏，返回时不会自动演奏。使用完可在系统设置中关闭服务。</p></details>
 </div></main>
 <script src="core.js"></script><script src="app.js"></script></html>
